@@ -73,8 +73,8 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL }}
         run: node app/scripts/build-courses.js site
 
-      # Visitor counter (GoatCounter), only when the repository variable GOATCOUNTER_CODE is set; otherwise the pages are
-      # published unchanged. Added to the built copy, never committed. See docs/SITE_VISITS.md.
+      # Visitor counter (GoatCounter), on by default. The repository variable GOATCOUNTER_CODE set to off leaves it out (any
+      # other value is used as a different GoatCounter site code). Added to the built copy, never committed. See docs/SITE_VISITS.md.
       - name: Add the visitor counter
         env:
           GOATCOUNTER_CODE: ${{ vars.GOATCOUNTER_CODE }}

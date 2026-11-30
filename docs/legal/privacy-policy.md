@@ -40,7 +40,7 @@ Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). Thi
 
 **Technical data.** Sign-in sessions and counters that limit how fast friend lookups can be tried. The app contains no analytics or advertising software and no third-party crash reporting service, and apart from the notification token above we do not collect your device identifiers, and we do not collect your IP address for our own use. Our hosting provider may keep ordinary server logs.
 
-**Website visits.** The Discores website (not the app) counts how many people visit each page using Umami, a visitor counter that sets no cookies, keeps no IP address or other personal data, and does not count browsers that send a Do Not Track signal. We see only totals, such as pages viewed, the country and the kind of device, and where the visit came from (for example a search engine). Nothing from it is linked to an account.
+**Website visits.** The Discores website (not the app) counts how many people visit each page using GoatCounter, a visitor counter that sets no cookies and does not store your IP address. For each visit it keeps the page, the site the visit came from (for example a search engine), your browser, screen size and country, and we see only totals. Nothing from it is linked to an account.
 
 **Camera.** If you tap "Scan a friend's QR code", the app uses the camera to read the code. Nothing is recorded, saved or sent.
 

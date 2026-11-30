@@ -33,7 +33,7 @@ Yes. On a round in progress, tap **Edit holes and pars**. Your own round keeps t
 
 ## What do you do with my data?
 
-Very little. We keep your account, your name, your birth year and your rounds so they come back on a new phone. We do not run ads or analytics, sell your data, or use your location. Read the full [Privacy Policy](privacy.html).
+Very little. We keep your account, your name, your birth year and your rounds so they come back on a new phone. We do not run ads or analytics in the app, sell your data, or use your location. The website only counts page visits, without cookies. Read the full [Privacy Policy](privacy.html).
 
 ## How do I delete my account or a round?
 

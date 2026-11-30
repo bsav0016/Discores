@@ -16,7 +16,7 @@ Discores is a free disc golf scorecard that works with no signal, keeps your rou
 - **Friends:** add friends by code, QR code, link or username. Each friend confirms their own scores in a shared round.
 - **Courses:** more than 3,000 courses worldwide, searchable by name or city, and you can [browse them by place](courses/index.html). Players can add courses and help confirm pars.
 - **Stats:** your best score at each course, how you do on every hole, and a birdie, par and bogey breakdown.
-- **Privacy:** no ads, no analytics, no location tracking. Rounds can be scored as a guest with no account.
+- **Privacy:** no ads, no analytics in the app, no location tracking (the website only counts page visits, with no cookies). Rounds can be scored as a guest with no account.
 - **Maker:** Savidge Apps.
 
 ## Get the app

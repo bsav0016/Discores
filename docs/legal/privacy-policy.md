@@ -4,7 +4,7 @@ the web pages match. HTML comments like this one are not shown to readers.
 -->
 # Privacy Policy
 
-Effective November 21, 2026
+Effective November 30, 2026
 
 Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). This policy explains what we collect, why, who can see it, and how to delete it. You can reach us at savidgeapps@gmail.com.
 
@@ -38,7 +38,9 @@ Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). Thi
 
 **Error reports.** If the app crashes, or the server refuses something the app sent (for example a round that could not be saved), a signed-in app may send us a short error report: the kind of error, a short code, a brief message from which email addresses, identifiers, links, file paths and long numbers have been removed, the app version, and whether the phone is an iPhone or Android. A report is not linked to your account, and it contains no scores, courses, names or other content. We use reports only to find and fix bugs. We keep them for 30 days, then delete them. To stop one person from flooding the log, we count how many reports an account has sent in the past hour; that counter is deleted with your account. Guest mode sends no reports.
 
-**Technical data.** Sign-in sessions and counters that limit how fast friend lookups can be tried. We do not run analytics or advertising software or use a third-party crash reporting service, and apart from the notification token above we do not collect your device identifiers, and we do not collect your IP address for our own use. Our hosting provider may keep ordinary server logs.
+**Technical data.** Sign-in sessions and counters that limit how fast friend lookups can be tried. The app contains no analytics or advertising software and no third-party crash reporting service, and apart from the notification token above we do not collect your device identifiers, and we do not collect your IP address for our own use. Our hosting provider may keep ordinary server logs.
+
+**Website visits.** The Discores website (not the app) counts how many people visit each page using Umami, a visitor counter that sets no cookies, keeps no IP address or other personal data, and does not count browsers that send a Do Not Track signal. We see only totals, such as pages viewed, the country and the kind of device, and where the visit came from (for example a search engine). Nothing from it is linked to an account.
 
 **Camera.** If you tap "Scan a friend's QR code", the app uses the camera to read the code. Nothing is recorded, saved or sent.
 

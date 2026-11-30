@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { scriptTag, addAnalytics, applyToDir } = require('./analytics');
+const { scriptTag, addAnalytics, applyToDir, resolveCode, DEFAULT_CODE } = require('./analytics');
 
 const page = '<!doctype html><html><head><title>x</title></head><body>hi</body></html>';
 
@@ -55,5 +55,23 @@ describe('applyToDir', () => {
     expect(fs.readFileSync(path.join(dir, 'googleabc.html'), 'utf8')).toBe(page);
     expect(fs.readFileSync(path.join(dir, 'sitemap.xml'), 'utf8')).toBe('<urlset></urlset>');
     expect(applyToDir(dir, { code: 'discores' })).toBe(0);
+  });
+});
+
+describe('resolveCode', () => {
+  it('uses the shared site when nothing is set', () => {
+    expect(DEFAULT_CODE).toBe('bsav0016');
+    expect(resolveCode(undefined)).toBe('bsav0016');
+    expect(resolveCode('')).toBe('bsav0016');
+    expect(resolveCode('  ')).toBe('bsav0016');
+  });
+
+  it('takes another site code when one is set', () => {
+    expect(resolveCode('other-site')).toBe('other-site');
+    expect(resolveCode(' other-site ')).toBe('other-site');
+  });
+
+  it('is switched off by off, none, false, 0 or no, in any case', () => {
+    for (const value of ['off', 'OFF', 'none', 'false', '0', 'no', ' Off ']) expect(resolveCode(value)).toBeNull();
   });
 });

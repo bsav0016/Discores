@@ -6,8 +6,8 @@ What it does and does not do: GoatCounter sets no cookies and does not store the
 
 ## Turn it on
 
-1. In GoatCounter (an account, with a dashboard at `https://<code>.goatcounter.com`), use one site per website so each shows its own numbers: **Settings > Sites > Add site**, with a code such as `discores`. (One account can hold several sites; if the Add site option is missing for your plan, tell Claude: the alternative is one site shared by all pages.)
-2. In the GitHub repository: **Settings > Secrets and variables > Actions > Variables > New repository variable**. Name `GOATCOUNTER_CODE`, value the code only (`discores`, not the address). It is public by design: it ends up in every page's source.
+1. In GoatCounter (an account, with a dashboard at `https://<code>.goatcounter.com`), set the site's domain to `bsav0016.github.io` under **Settings > Site settings > Your site**. All of the GitHub Pages sites share that address and differ only by path (`/Discores/`, `/MadMinute/`, ...), so one GoatCounter site counts all of them. In the dashboard, type the site's path (for example `/Discores/`) into **Filter paths** to see one site on its own.
+2. In the GitHub repository: **Settings > Secrets and variables > Actions > Variables > New repository variable**. Name `GOATCOUNTER_CODE`, value the code only (`bsav0016`, not the address). It is public by design: it ends up in every page's source.
 3. Run the **Publish site** workflow (Actions > Publish site > Run workflow), or wait for Monday's scheduled run. The step "Add the visitor counter" says how many pages it changed.
 4. Open the site, then reload the GoatCounter dashboard: your visit should show within a minute. (To leave yourself out, open the site once with `#toggle-goatcounter` added to the address; that sets a flag in your browser.)
 

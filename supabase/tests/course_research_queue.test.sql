@@ -1,6 +1,12 @@
 -- Tests for migration 0033 (the queue behind the nightly course research). Run by supabase/tests/run.sh after every migration.
 \set ON_ERROR_STOP on
 
+-- The queue hands out biggest places first, so this test needs a database with no other courses in it. Earlier tests leave courses
+-- behind (and run.sh's file order differs between machines: on GitHub's runner course_research.test.sql runs first and leaves
+-- three NC and two KY courses). So the whole test runs in a transaction: it clears every course, and the rollback at the end puts
+-- the other tests' data back exactly as it was.
+begin;
+
 create or replace function pg_temp.assert(ok boolean, what text) returns void language plpgsql as $$
 begin
   if not coalesce(ok, false) then raise exception 'FAILED: %', what; end if;
@@ -20,9 +26,9 @@ declare
   big int := 0; r jsonb; r2 jsonb; ids uuid[];
   verified_course uuid := gen_random_uuid();
 begin
-  -- Keep the test independent of whatever courses earlier tests left behind.
+  -- Keep the test independent of whatever courses earlier tests left behind (undone by the rollback below).
   delete from course_research_tried;
-  delete from courses where area in ('Big, TX', 'Small, WY', 'Mid, CO') or name in ('Verified Park', 'No Area');
+  delete from courses;
 
   insert into courses (name, area)
   select 'Big ' || g, 'City ' || g || ', TX' from generate_series(1, 4) g;
@@ -56,11 +62,13 @@ begin
                          'no course is handed out twice');
   perform pg_temp.assert((select count(*) from jsonb_array_elements(r2) c where c ->> 'area' like '%, CO') = 2, 'then the next biggest place');
 
-  -- n is clamped to 1..50 and a null n means ten; an empty queue gives an empty list.
+  -- n is clamped to 1..50 and a null n means ten; an empty queue gives an empty list. The test's own courses are nearly used up by
+  -- now, so add enough more (after the ordering checks above, which need the small places) for these checks.
+  insert into courses (name, area) select 'Filler ' || g, 'Town ' || g || ', ZZ' from generate_series(1, 60) g;
   perform pg_temp.assert(jsonb_array_length(next_courses_to_research(key, 0)) = 1, 'zero is raised to one');
   perform pg_temp.assert(jsonb_array_length(next_courses_to_research(key, -5)) = 1, 'a negative number is raised to one');
   r := next_courses_to_research(key, 1000);
-  perform pg_temp.assert(jsonb_array_length(r) <= 50, 'more than 50 is cut to 50');
+  perform pg_temp.assert(jsonb_array_length(r) = 50, 'more than 50 is cut to 50');
   update course_research_tried set handed_out_at = now();
   insert into course_research_tried (course_id) select id from courses
     where not exists (select 1 from course_research_tried t where t.course_id = courses.id);
@@ -90,3 +98,5 @@ begin
   perform pg_temp.assert(not exists (select 1 from course_research_tried t where not exists (select 1 from courses c where c.id = t.course_id)),
                          'queue rows go with their course');
 end $$;
+
+rollback;

@@ -53,6 +53,30 @@ function checkFindings(findings) {
   return { send, dropped };
 }
 
+/**
+ * The findings in a model's answer: the last fenced json block if there is one, else the outermost [ ... ]. Throws when there
+ * is no list to read. An answer that says "nothing found" as an empty list is fine and gives [].
+ */
+function extractFindings(text) {
+  const answer = String(text || '');
+  const fenced = [...answer.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((m) => m[1].trim()).filter((b) => b.startsWith('['));
+  let candidate = fenced.length ? fenced[fenced.length - 1] : null;
+  if (candidate === null) {
+    const start = answer.indexOf('[');
+    const end = answer.lastIndexOf(']');
+    if (start === -1 || end <= start) throw new Error('No list of findings in the answer.');
+    candidate = answer.slice(start, end + 1);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(candidate);
+  } catch {
+    throw new Error('The findings in the answer are not valid JSON.');
+  }
+  if (!Array.isArray(parsed)) throw new Error('The findings must be a list.');
+  return parsed;
+}
+
 /** The secret key, from the environment or a file only this user can read. Never printed. */
 function readKey(env = process.env, home = os.homedir()) {
   const fromEnv = (env.DISCORES_RESEARCH_KEY || '').trim();
@@ -106,4 +130,4 @@ async function submitFindings({ settings, key, findings, fetchImpl }) {
   return { sent: send.length, dropped, results };
 }
 
-module.exports = { KINDS, MAX_ITEMS, problemWith, checkFindings, readKey, publicSettings, nextCourses, submitFindings };
+module.exports = { KINDS, MAX_ITEMS, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings };

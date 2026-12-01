@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { problemWith, checkFindings, readKey, publicSettings, nextCourses, submitFindings } = require('./courseResearch');
+const { problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings } = require('./courseResearch');
 
 const ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const ID2 = '1a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -48,6 +48,29 @@ describe('checkFindings', () => {
 
   it('refuses something that is not a list', () => {
     expect(() => checkFindings({})).toThrow('list');
+  });
+});
+
+describe('extractFindings', () => {
+  const list = [website()];
+  it('reads a fenced json block, the last one if there are several', () => {
+    expect(extractFindings('Here you go:\n```json\n' + JSON.stringify(list) + '\n```\nDone.')).toEqual(list);
+    expect(extractFindings('```json\n[1]\n```\nthen\n```\n' + JSON.stringify(list) + '\n```')).toEqual(list);
+  });
+
+  it('reads a bare list, even with words around it', () => {
+    expect(extractFindings('Findings: ' + JSON.stringify(list) + ' (that is all)')).toEqual(list);
+    expect(extractFindings('[]')).toEqual([]);
+    expect(extractFindings('Nothing found:\n```json\n[]\n```')).toEqual([]);
+  });
+
+  it('refuses an answer with no list, broken JSON or something that is not a list', () => {
+    expect(() => extractFindings('I could not find anything.')).toThrow('No list');
+    expect(() => extractFindings('')).toThrow('No list');
+    expect(() => extractFindings(undefined)).toThrow('No list');
+    expect(() => extractFindings('[{"course_id": ')).toThrow('No list');
+    expect(() => extractFindings('```json\n[{"a": }]\n```')).toThrow('not valid JSON');
+    expect(() => extractFindings('[1, 2')).toThrow('No list');
   });
 });
 

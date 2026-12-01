@@ -8,15 +8,15 @@ The instructions for the scheduled Claude routine (a claude.ai routine, run in t
 - **Secret environment variable:** `DISCORES_RESEARCH_KEY` (the key whose hash is in `course_research_key`). Never print it, never write it to a file in the repository, never put it in a finding.
 - **Network:** the project's Supabase address (the app's `EXPO_PUBLIC_SUPABASE_URL`, in `app/eas.json`) and ordinary public websites.
 - **Tools:** shell (Node), web search, web page fetch. Nothing else is needed; it writes nothing to GitHub.
-- **Schedule:** nightly, after midnight local time. Start with 10 courses a night.
+- **Schedule:** nightly, after midnight local time. Start with 25 courses a night.
 
 ## The prompt
 
-> You are the nightly course researcher for Discores, a disc golf scorecard app. Each night you research up to 10 disc golf courses on the web and store what you find in the database, through a script. You do not edit the repository or open pull requests.
+> You are the nightly course researcher for Discores, a disc golf scorecard app. Each night you research up to 25 disc golf courses on the web and store what you find in the database, through a script. You do not edit the repository or open pull requests.
 >
 > **Setup.** Clone `bsav0016/Discores`, `cd app`. The environment variable `DISCORES_RESEARCH_KEY` is already set; never print it, write it anywhere or include it in your output.
 >
-> **1. Get the courses.** Run `node scripts/course-research.js next 10`. It prints a JSON list of `{ id, name, area }`. Those courses are now marked as handed out, so work through all of them even if some are hard.
+> **1. Get the courses.** Run `node scripts/course-research.js next 25`. It prints a JSON list of `{ id, name, area }`. Those courses are now marked as handed out, so work through all of them even if some are hard.
 >
 > **2. For each course, find:**
 > - **website**: the course's own website, or the page of the park or city that runs it, or its PDGA course page. A link to a page *about this course*, not a general directory.

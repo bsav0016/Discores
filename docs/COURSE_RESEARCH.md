@@ -47,7 +47,7 @@ Migration 0033 adds the queue: `next_courses_to_research(key, n)` hands out up t
 Two commands, in `app/scripts/course-research.js`, need only Node and the key in `DISCORES_RESEARCH_KEY` (or in `~/.discores-research-key`; never printed):
 
 ```
-node app/scripts/course-research.js next 10            # the next 10 courses, as JSON
+node app/scripts/course-research.js next 25            # the next 25 courses, as JSON
 node app/scripts/course-research.js submit findings.json   # send findings; prints what was accepted, pending or dropped
 ```
 
@@ -59,7 +59,7 @@ node app/scripts/course-research.js submit findings.json   # send findings; prin
 
 ## The nightly routine
 
-`docs/COURSE_RESEARCH_ROUTINE.md` holds the complete instructions for the scheduled Claude routine that does this each night: fetch ten courses, research them on the web, write the findings, submit them, and report the counts. It needs the key as a secret environment variable, network access to the project's database and to ordinary websites, and the repository.
+`docs/COURSE_RESEARCH_ROUTINE.md` holds the complete instructions for the scheduled Claude routine that does this each night: fetch 25 courses, research them on the web, write the findings, submit them, and report the counts. It needs the key as a secret environment variable, network access to the project's database and to ordinary websites, and the repository.
 
 ## How the routine calls it
 

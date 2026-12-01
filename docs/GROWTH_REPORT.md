@@ -19,6 +19,19 @@ It is not analytics. The app still has none, and the privacy policy still says s
 
 Until step 3 is done the workflow just prints a notice and finishes.
 
+## Website page views (optional)
+
+If the repository secret `GOATCOUNTER_API_TOKEN` is set, the same Monday message also has a **Website page views** section: page views for each of the five GitHub Pages sites (Discores, Mad Minute, AFT Score Calculator, Diagonal Duel, FrameOn) against the week before, with each site's top pages and the places visitors came from. The numbers come from GoatCounter (`bsav0016.goatcounter.com`), which has no cookies or personal data; the sites share one GoatCounter site and are told apart by their address path (see `docs/SITE_VISITS.md`).
+
+Setup:
+1. In GoatCounter: click your name in the top menu, then **API**, and create a key with **only** the permission to read statistics (not "record pageviews", not export, not sites).
+2. In this repository: Settings, Secrets and variables, Actions, New repository secret named `GOATCOUNTER_API_TOKEN` with that key.
+3. Run "Growth report" once from the Actions tab and read the comment on the "Weekly growth report" issue.
+
+Either secret alone is enough to get a report. If GoatCounter cannot be reached or refuses the key, the section says so (with the HTTP status, never the key) and the rest of the message is still posted. To switch it off, delete the secret.
+
+Notes: it counts **page views**, not people, and an ad blocker hides a visitor, so treat the numbers as a floor. The report is compared with the 7 days before.
+
 ## What it reports
 
 New accounts, rounds started, rounds with two or more registered players, players who played, and app errors, each against the week before. Totals: accounts, friendships, phones with notifications on, courses and how many have confirmed pars.

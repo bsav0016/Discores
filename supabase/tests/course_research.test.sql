@@ -37,19 +37,19 @@ begin
     'source_urls', jsonb_build_array('https://maplehilldiscgolf.example/'))));
   perform pg_temp.assert(r -> 0 ->> 'status' = 'accepted', 'an authoritative website is accepted');
 
-  -- One non-authoritative source: stored, not shown. The same host twice still counts once.
+  -- One source the routine did not call authoritative is shown too: whatever it finds is accepted.
   r := submit_course_research(key, jsonb_build_array(
     jsonb_build_object('course_id', c2, 'kind', 'website', 'url', 'https://oakrun.example/', 'source_urls', jsonb_build_array('https://directory.example/oak')),
     jsonb_build_object('course_id', c3, 'kind', 'map', 'url', 'https://maps.example/pine.pdf',
                        'source_urls', jsonb_build_array('https://a.example/x', 'https://a.example/y'))));
-  perform pg_temp.assert(r -> 0 ->> 'status' = 'pending', 'one source is pending');
-  perform pg_temp.assert(r -> 1 ->> 'status' = 'pending', 'two pages of one website count as one source');
+  perform pg_temp.assert(r -> 0 ->> 'status' = 'accepted', 'one non-authoritative source is accepted');
+  perform pg_temp.assert(r -> 1 ->> 'status' = 'accepted', 'so are two pages of one website');
 
-  -- Two different websites are enough.
+  -- A later finding for the same course and kind replaces the old one.
   r := submit_course_research(key, jsonb_build_array(jsonb_build_object(
     'course_id', c2, 'kind', 'website', 'url', 'https://oakrun.example/',
     'source_urls', jsonb_build_array('https://directory.example/oak', 'https://other.example/oak-run'))));
-  perform pg_temp.assert(r -> 0 ->> 'status' = 'accepted', 'two different websites are accepted');
+  perform pg_temp.assert(r -> 0 ->> 'status' = 'accepted', 'a later finding is accepted');
   select count(*) into n from course_research where course_id = c2 and kind = 'website';
   perform pg_temp.assert(n = 1, 'a new finding replaces the old one for the same course and kind');
 

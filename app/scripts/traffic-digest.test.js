@@ -35,7 +35,7 @@ describe('makeClient', () => {
 
   it('reports a refusal with its status and GoatCounter\'s message', async () => {
     const fetchImpl = jest.fn().mockResolvedValue(reply(401, { error: 'unauthorized' }));
-    await expect(makeClient({ code: 'c', token: 't', fetchImpl, gap: 0 }).hits({})).rejects.toThrow('HTTP 401: unauthorized');
+    await expect(makeClient({ code: 'c', token: 't', fetchImpl, gap: 0 }).hits({})).rejects.toThrow('HTTP 401 for /stats/hits: unauthorized');
   });
 });
 
@@ -57,7 +57,7 @@ describe('buildSection', () => {
   it('says why when the API fails, and never repeats the key', async () => {
     const fetchImpl = jest.fn().mockResolvedValue(reply(403, { error: 'your key secret-key lacks permission' }));
     const text = await buildSection({ token: 'secret-key', now: NOW, fetchImpl, gap: 0 });
-    expect(text).toContain('Not available this week: GoatCounter answered HTTP 403');
+    expect(text).toContain('Not available this week: GoatCounter answered HTTP 403 for /stats/hits');
     expect(text).not.toContain('secret-key');
   });
 });

@@ -1,6 +1,6 @@
 # One night's course research, run by a Windows Scheduled Task (see docs/COURSE_RESEARCH_LOCAL.md).
 #
-#   powershell -File run-nightly-research.ps1 [-Count 25] [-BatchSize 5] [-MaxBudgetUsd 2] [-Update] [-CoursesFile courses.json]
+#   powershell -File run-nightly-research.ps1 [-Count 25] [-BatchSize 2] [-MaxBudgetUsd 2] [-Update] [-CoursesFile courses.json]
 #
 # What it does, in order:
 #   1. (with -Update) brings this repository clone up to date;
@@ -9,14 +9,14 @@
 #      those courses are not marked as handed out, so mark them in course_research_tried yourself if they should not come up again);
 #   3. runs Claude in print mode with ONLY the web search and page-reading tools (no shell, no files, no other connectors),
 #      giving it a few courses at a time (-BatchSize) and app/scripts/course-research-prompt.md. Small batches matter: given 25
-#      courses at once Claude skims (about 20 seconds, a finding or two), given 5 it searches and reads properly;
+#      courses at once Claude skims (about 20 seconds, a finding or two), given 2 it searches and reads properly;
 #   4. has node read the JSON list out of each answer, check it against the database's rules and submit it.
 # So whatever a web page says, it can only change the findings, and those are checked twice (here and in the database).
 # The research key is read by node from ~/.discores-research-key and never goes near Claude. Everything is logged to
 # <WorkDir>\logs\<date>.log; logs older than 30 days are deleted.
 param(
     [int]$Count = 25,
-    [int]$BatchSize = 5,
+    [int]$BatchSize = 2,
     [double]$MaxBudgetUsd = 2,   # per Claude call (one batch)
     [string]$CoursesFile = '',
     [string]$WorkDir = (Join-Path $env:USERPROFILE 'discores-research'),
@@ -56,6 +56,9 @@ try {
     }
     $courses = $coursesJson | ConvertFrom-Json
     if (-not $courses -or @($courses).Count -eq 0) { Write-Log 'No courses left to research. Done.'; return }
+    # Courses that are not (yet) real, playable courses are not worth a search.
+    $courses = @($courses | Where-Object { $_.name -notmatch '(?i)planned|proposed|no infrastructure|pop-?up|temporary' })
+    if ($courses.Count -eq 0) { Write-Log 'Only planned or temporary courses in this batch. Done.'; return }
     Write-Log ("Got {0} courses: {1}" -f @($courses).Count, ((@($courses) | ForEach-Object { $_.name }) -join '; '))
 
     # 3 and 4. Claude, with web tools only, a few courses at a time; then read, check and submit each answer.

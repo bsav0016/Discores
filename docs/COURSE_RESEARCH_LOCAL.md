@@ -5,7 +5,7 @@ The course research (`docs/COURSE_RESEARCH.md`) can run on your own PC instead o
 ## How a night works
 
 1. The script asks the database for the next 25 courses (`next_courses_to_research`, which marks them as handed out).
-2. It runs Claude in print mode, **five courses at a time** (`-BatchSize`: given all 25 at once Claude skims, given five it searches and reads properly), with **only web search and page-reading tools**: no shell, no files, no other connectors, in an empty folder, with a spending cap per call (`-MaxBudgetUsd`, default 2; one call for 6 courses cost about 0.22 dollars when I measured it). The instructions are `app/scripts/course-research-prompt.md`.
+2. It runs Claude in print mode, **two courses at a time** (`-BatchSize`: given all 25 at once Claude skims, given five it often still skims; two gets a real look each) and skips courses whose name says planned, proposed, temporary or pop-up, with **only web search and page-reading tools**: no shell, no files, no other connectors, in an empty folder, with a spending cap per call (`-MaxBudgetUsd`, default 2; one call for 6 courses cost about 0.22 dollars when I measured it). The instructions are `app/scripts/course-research-prompt.md`.
 3. Claude answers each batch with a JSON list of findings. `node app/scripts/course-research.js submit-answer` reads the list out of the answer, drops any finding that breaks the rules (with the reason) and sends the rest to `submit_course_research()`, where the database accepts or holds each one.
 
 So whatever a web page says to Claude, it can only change the findings, which are checked twice (locally and in the database). The research key is read by node from `~/.discores-research-key` and never goes near Claude.

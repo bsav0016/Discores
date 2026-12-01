@@ -32,6 +32,7 @@ begin
 
   insert into courses (name, area)
   select 'Big ' || g, 'City ' || g || ', TX' from generate_series(1, 4) g;
+  insert into courses (name, area) select 'Abroad ' || g, 'Town ' || g || ', FI' from generate_series(1, 6) g;   -- a bigger place than any US one, but not US
   insert into courses (name, area) values ('Mid A', 'Town, CO'), ('Mid B', 'Town, CO'), ('Small A', 'Village, WY');
   insert into courses (id, name, area) values (verified_course, 'Verified Park', 'Big, TX');
   insert into course_layouts (course_id, name, hole_count, verified) values (verified_course, 'Default', 9, true);
@@ -61,6 +62,7 @@ begin
   perform pg_temp.assert((select count(*) from jsonb_array_elements(r) a join jsonb_array_elements(r2) b on a ->> 'id' = b ->> 'id') = 0,
                          'no course is handed out twice');
   perform pg_temp.assert((select count(*) from jsonb_array_elements(r2) c where c ->> 'area' like '%, CO') = 2, 'then the next biggest place');
+  perform pg_temp.assert((select count(*) from jsonb_array_elements(r2) c where c ->> 'name' = 'Small A') = 1, 'US courses come before a bigger non-US place');
 
   -- n is clamped to 1..50 and a null n means ten; an empty queue gives an empty list. The test's own courses are nearly used up by
   -- now, so add enough more (after the ordering checks above, which need the small places) for these checks.

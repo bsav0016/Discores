@@ -1,6 +1,6 @@
 # One night's course research, run by a Windows Scheduled Task (see docs/COURSE_RESEARCH_LOCAL.md).
 #
-#   powershell -File run-nightly-research.ps1 [-Count 25] [-MaxBudgetUsd 6] [-Update] [-CoursesFile courses.json]
+#   powershell -File run-nightly-research.ps1 [-Count 25] [-BatchSize 5] [-MaxBudgetUsd 2] [-Update] [-CoursesFile courses.json]
 #
 # What it does, in order:
 #   1. (with -Update) brings this repository clone up to date;
@@ -8,14 +8,16 @@
 #      (or, with -CoursesFile, uses the list of { id, name, area } in that file: for a hand-picked run, such as one state or country;
 #      those courses are not marked as handed out, so mark them in course_research_tried yourself if they should not come up again);
 #   3. runs Claude in print mode with ONLY the web search and page-reading tools (no shell, no files, no other connectors),
-#      giving it the courses and app/scripts/course-research-prompt.md;
-#   4. has node read the JSON list out of the answer, check it against the database's rules and submit it.
+#      giving it a few courses at a time (-BatchSize) and app/scripts/course-research-prompt.md. Small batches matter: given 25
+#      courses at once Claude skims (about 20 seconds, a finding or two), given 5 it searches and reads properly;
+#   4. has node read the JSON list out of each answer, check it against the database's rules and submit it.
 # So whatever a web page says, it can only change the findings, and those are checked twice (here and in the database).
 # The research key is read by node from ~/.discores-research-key and never goes near Claude. Everything is logged to
 # <WorkDir>\logs\<date>.log; logs older than 30 days are deleted.
 param(
     [int]$Count = 25,
-    [double]$MaxBudgetUsd = 6,
+    [int]$BatchSize = 5,
+    [double]$MaxBudgetUsd = 2,   # per Claude call (one batch)
     [string]$CoursesFile = '',
     [string]$WorkDir = (Join-Path $env:USERPROFILE 'discores-research'),
     [switch]$Update
@@ -56,33 +58,55 @@ try {
     if (-not $courses -or @($courses).Count -eq 0) { Write-Log 'No courses left to research. Done.'; return }
     Write-Log ("Got {0} courses: {1}" -f @($courses).Count, ((@($courses) | ForEach-Object { $_.name }) -join '; '))
 
-    # 3. Claude, with web tools only.
+    # 3 and 4. Claude, with web tools only, a few courses at a time; then read, check and submit each answer.
     $template = Get-Content (Join-Path $repo 'app\scripts\course-research-prompt.md') -Raw -Encoding UTF8
-    $prompt = $template.Replace('{{COURSES}}', $coursesJson)
     $claude = (Get-Command claude.cmd -ErrorAction SilentlyContinue).Source
     if (-not $claude) { $claude = Join-Path $env:APPDATA 'npm\claude.cmd' }
     if (-not (Test-Path $claude)) { throw 'The claude command was not found.' }
-
-    Push-Location $run   # an empty folder: nothing for Claude to read or be confused by
-    try {
-        # --allowedTools is what lets the two web tools run without a prompt; --permission-mode dontAsk denies anything else.
-        $answer = ($prompt | & $claude -p --tools 'WebSearch,WebFetch' --allowedTools 'WebSearch,WebFetch' --permission-mode dontAsk --strict-mcp-config `
-                --disable-slash-commands --no-session-persistence --max-budget-usd $MaxBudgetUsd --output-format text) -join "`n"
-        if ($LASTEXITCODE -ne 0) { throw "Claude exited with code $LASTEXITCODE. Output: $($answer.Substring(0, [Math]::Min(500, $answer.Length)))" }
-    } finally {
-        Pop-Location
+    $stamp = (Get-Date).ToString('yyyy-MM-dd')
+    $list = @($courses)
+    $sent = 0; $dropped = 0; $failedBatches = 0; $statusCounts = @{}
+    for ($i = 0; $i -lt $list.Count; $i += $BatchSize) {
+        $n = [int]($i / $BatchSize) + 1
+        $batch = @($list[$i..([Math]::Min($i + $BatchSize, $list.Count) - 1)])
+        $batchJson = $batch | ConvertTo-Json -Depth 4
+        if ($batch.Count -eq 1) { $batchJson = "[$batchJson]" }
+        $prompt = $template.Replace('{{COURSES}}', $batchJson)
+        Push-Location $run   # an empty folder: nothing for Claude to read or be confused by
+        try {
+            # --allowedTools is what lets the two web tools run without a prompt; --permission-mode dontAsk denies anything else.
+            $answer = ($prompt | & $claude -p --tools 'WebSearch,WebFetch' --allowedTools 'WebSearch,WebFetch' --permission-mode dontAsk --strict-mcp-config `
+                    --disable-slash-commands --no-session-persistence --max-budget-usd $MaxBudgetUsd --output-format text) -join "`n"
+            $claudeExit = $LASTEXITCODE
+        } finally {
+            Pop-Location
+        }
+        if ($claudeExit -ne 0) {
+            $failedBatches++
+            Write-Log ("Batch {0}: Claude exited with code {1}. {2}" -f $n, $claudeExit, $answer.Substring(0, [Math]::Min(300, $answer.Length)))
+            continue
+        }
+        $answerFile = Join-Path $run ("$stamp-answer-$n.txt")
+        Set-Content -Path $answerFile -Value $answer -Encoding UTF8
+        $result = (& node (Join-Path $repo 'app\scripts\course-research.js') submit-answer $answerFile) -join "`n"
+        if ($LASTEXITCODE -ne 0) {
+            $failedBatches++
+            Write-Log "Batch ${n}: could not submit the findings: $result"
+            continue
+        }
+        $summary = $result | ConvertFrom-Json
+        foreach ($r in @($summary.results)) {
+            $key = if ($r.status) { $r.status } elseif ($r.error) { 'error' } else { 'skipped' }
+            $statusCounts[$key] = 1 + [int]$statusCounts[$key]
+        }
+        $sent += $summary.sent
+        $dropped += @($summary.dropped).Count
+        Write-Log ("Batch {0}: {1} courses, {2} findings sent, {3} dropped (answer in {4})" -f $n, $batch.Count, $summary.sent, @($summary.dropped).Count, $answerFile)
+        foreach ($d in @($summary.dropped)) { Write-Log ("  dropped: {0} {1}: {2}" -f $d.kind, $d.course_id, $d.problem) }
     }
-    $answerFile = Join-Path $run ((Get-Date).ToString('yyyy-MM-dd') + '-answer.txt')
-    Set-Content -Path $answerFile -Value $answer -Encoding UTF8
-    Write-Log ("Claude answered ({0} characters), saved to {1}" -f $answer.Length, $answerFile)
-
-    # 4. Read, check and submit the findings.
-    $result = (& node (Join-Path $repo 'app\scripts\course-research.js') submit-answer $answerFile) -join "`n"
-    if ($LASTEXITCODE -ne 0) { throw "Could not submit the findings: $result" }
-    $summary = $result | ConvertFrom-Json
-    $statuses = @($summary.results) | Group-Object { if ($_.status) { $_.status } elseif ($_.error) { 'error' } else { 'skipped' } } | ForEach-Object { "$($_.Name)=$($_.Count)" }
-    Write-Log ("Sent {0} findings ({1}); dropped before sending: {2}" -f $summary.sent, ($statuses -join ', '), @($summary.dropped).Count)
-    foreach ($d in @($summary.dropped)) { Write-Log ("  dropped: {0} {1}: {2}" -f $d.kind, $d.course_id, $d.problem) }
+    $statuses = ($statusCounts.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', '
+    Write-Log ("Total: {0} findings sent ({1}); {2} dropped before sending; {3} of {4} batches failed" -f $sent, $statuses, $dropped, $failedBatches, [Math]::Ceiling($list.Count / $BatchSize))
+    if ($failedBatches -gt 0 -and $failedBatches -ge [Math]::Ceiling($list.Count / $BatchSize)) { throw 'Every batch failed.' }
     Write-Log 'Done.'
 } catch {
     Write-Log ("FAILED: " + $_.Exception.Message)

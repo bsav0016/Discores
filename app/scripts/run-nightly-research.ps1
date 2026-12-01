@@ -1,10 +1,12 @@
 # One night's course research, run by a Windows Scheduled Task (see docs/COURSE_RESEARCH_LOCAL.md).
 #
-#   powershell -File run-nightly-research.ps1 [-Count 10] [-MaxBudgetUsd 3] [-Update]
+#   powershell -File run-nightly-research.ps1 [-Count 25] [-MaxBudgetUsd 6] [-Update] [-CoursesFile courses.json]
 #
 # What it does, in order:
 #   1. (with -Update) brings this repository clone up to date;
-#   2. asks the database for the next courses (they are marked as handed out) with node app/scripts/course-research.js next;
+#   2. asks the database for the next courses (they are marked as handed out) with node app/scripts/course-research.js next
+#      (or, with -CoursesFile, uses the list of { id, name, area } in that file: for a hand-picked run, such as one state or country;
+#      those courses are not marked as handed out, so mark them in course_research_tried yourself if they should not come up again);
 #   3. runs Claude in print mode with ONLY the web search and page-reading tools (no shell, no files, no other connectors),
 #      giving it the courses and app/scripts/course-research-prompt.md;
 #   4. has node read the JSON list out of the answer, check it against the database's rules and submit it.
@@ -12,8 +14,9 @@
 # The research key is read by node from ~/.discores-research-key and never goes near Claude. Everything is logged to
 # <WorkDir>\logs\<date>.log; logs older than 30 days are deleted.
 param(
-    [int]$Count = 10,
-    [double]$MaxBudgetUsd = 3,
+    [int]$Count = 25,
+    [double]$MaxBudgetUsd = 6,
+    [string]$CoursesFile = '',
     [string]$WorkDir = (Join-Path $env:USERPROFILE 'discores-research'),
     [switch]$Update
 )
@@ -43,8 +46,12 @@ try {
     }
 
     # 2. The courses. The research key is read by node, not by this script.
-    $coursesJson = (& node (Join-Path $repo 'app\scripts\course-research.js') next $Count) -join "`n"
-    if ($LASTEXITCODE -ne 0) { throw "Could not fetch the courses: $coursesJson" }
+    if ($CoursesFile) {
+        $coursesJson = (Get-Content $CoursesFile -Raw -Encoding UTF8)
+    } else {
+        $coursesJson = (& node (Join-Path $repo 'app\scripts\course-research.js') next $Count) -join "`n"
+        if ($LASTEXITCODE -ne 0) { throw "Could not fetch the courses: $coursesJson" }
+    }
     $courses = $coursesJson | ConvertFrom-Json
     if (-not $courses -or @($courses).Count -eq 0) { Write-Log 'No courses left to research. Done.'; return }
     Write-Log ("Got {0} courses: {1}" -f @($courses).Count, ((@($courses) | ForEach-Object { $_.name }) -join '; '))

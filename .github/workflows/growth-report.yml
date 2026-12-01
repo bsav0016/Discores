@@ -4,6 +4,9 @@ name: Growth report
 # comment on the "Weekly growth report" issue, which is assigned to the repository owner so GitHub emails it.
 # Nothing in the report identifies a person. It needs the repository secret GROWTH_REPORT_KEY (see
 # docs/GROWTH_REPORT.md); until that is set the workflow just says so and finishes.
+#
+# It also adds a website section (page views per site, top pages and referrers) from GoatCounter's API when the repository
+# secret GOATCOUNTER_API_TOKEN is set. Either secret alone is enough to get a report; both give one message.
 on:
   schedule:
     - cron: '23 14 * * 1'
@@ -24,17 +27,24 @@ jobs:
     timeout-minutes: 5
     env:
       GROWTH_REPORT_KEY: ${{ secrets.GROWTH_REPORT_KEY }}
+      GOATCOUNTER_API_TOKEN: ${{ secrets.GOATCOUNTER_API_TOKEN }}
+      GOATCOUNTER_CODE: ${{ vars.GOATCOUNTER_CODE }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Is the report set up?
         id: setup
         run: |
-          if [ -z "$GROWTH_REPORT_KEY" ]; then
-            echo "::notice::GROWTH_REPORT_KEY is not set, so there is nothing to report yet. See docs/GROWTH_REPORT.md."
+          growth=no; traffic=no
+          if [ -n "$GROWTH_REPORT_KEY" ]; then growth=yes; fi
+          if [ -n "$GOATCOUNTER_API_TOKEN" ]; then traffic=yes; fi
+          if [ "$growth" = no ] && [ "$traffic" = no ]; then
+            echo "::notice::Neither GROWTH_REPORT_KEY nor GOATCOUNTER_API_TOKEN is set, so there is nothing to report yet. See docs/GROWTH_REPORT.md."
             echo "ready=no" >> "$GITHUB_OUTPUT"
           else
             echo "ready=yes" >> "$GITHUB_OUTPUT"
           fi
+          echo "growth=$growth" >> "$GITHUB_OUTPUT"
+          echo "traffic=$traffic" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.setup.outputs.ready == 'yes'
@@ -42,8 +52,14 @@ jobs:
           persist-credentials: false
 
       - name: Fetch the numbers
-        if: steps.setup.outputs.ready == 'yes'
+        if: steps.setup.outputs.growth == 'yes'
         run: node app/scripts/growth-report.js report.md
+
+      # Adds the website page views. It never fails the job: if GoatCounter cannot be reached the section says why, so the
+      # rest of the report is still posted.
+      - name: Add the website page views
+        if: steps.setup.outputs.traffic == 'yes'
+        run: node app/scripts/traffic-digest.js report.md
 
       - name: Post to the Weekly growth report issue
         if: steps.setup.outputs.ready == 'yes'

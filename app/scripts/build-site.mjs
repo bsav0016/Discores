@@ -8,6 +8,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import growthLinks from './growthLinks.js';
+import moreApps from './moreApps.js';
 
 const root = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const SITE = (process.env.SITE_URL || 'https://bsav0016.github.io/Discores/').replace(/\/?$/, '/');
@@ -111,7 +112,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <main${wide ? ' class="wide"' : ''}>
 <nav>${nav}</nav>
 ${wide ? body : `<article>\n${body}\n</article>`}
-<footer>Discores is a free disc golf score tracker by Savidge Apps. <a href="terms.html">Terms</a> · <a href="delete-account.html">Delete your account</a> · <a href="mailto:savidgeapps@gmail.com">savidgeapps@gmail.com</a></footer>
+<footer>Discores is a free disc golf score tracker by Savidge Apps. <a href="terms.html">Terms</a> · <a href="delete-account.html">Delete your account</a> · <a href="mailto:savidgeapps@gmail.com">savidgeapps@gmail.com</a><br>${moreApps.moreFrom('discores')}</footer>
 </main>
 </body>
 </html>

@@ -36,6 +36,8 @@ const COUNTRIES = {
   HU: 'Hungary', SK: 'Slovakia', SI: 'Slovenia', RO: 'Romania', BG: 'Bulgaria', GR: 'Greece', IS: 'Iceland',
 };
 
+const { moreFrom } = require('./moreApps');
+
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Lowercase ASCII with dashes, safe in a file name and a URL. */
@@ -145,7 +147,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <article>
 ${body}
 </article>
-<footer>Discores is a free disc golf score tracker. ${esc(CREDIT)}</footer>
+<footer>Discores is a free disc golf score tracker. ${esc(CREDIT)}<br>${moreFrom('discores')}</footer>
 </main>
 </body>
 </html>

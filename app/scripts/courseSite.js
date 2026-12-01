@@ -164,27 +164,82 @@ function cta(config) {
   return `<div class="cta"><strong>Keep score with Discores.</strong> Free, no ads, works offline, and friends can score the round together.${where}</div>`;
 }
 
-function regionPage(region, config) {
+const COUNTRY_CODE = { 'US state': 'US', province: 'CA', state: 'AU' };
+
+/** One sentence of facts the list already holds: how many courses, in how many cities, and the leading city if there is one. */
+function summary(region) {
+  const noun = region.count === 1 ? 'course' : 'courses';
+  const cities = [...region.cities.entries()].filter(([city]) => city !== 'Other').map(([city, list]) => ({ city, n: list.length }));
+  if (cities.length < 2) return `${region.count} ${noun} listed in ${region.name}.`;
+  cities.sort((a, b) => b.n - a.n || a.city.localeCompare(b.city));
+  const lead = cities[0].n >= 2 && cities[0].n > cities[1].n ? ` Most are in ${cities[0].city} (${cities[0].n}).` : '';
+  return `${region.count} ${noun} listed in ${region.name}, in ${cities.length} cities.${lead}`;
+}
+
+/** A schema.org Place for a listed course: its name and the address facts the area gives (city, region, country). */
+function placeFor(course, region) {
+  const address = { '@type': 'PostalAddress' };
+  const { city } = splitArea(course.area);
+  if (city) address.addressLocality = city;
+  if (region.kind === 'country') address.addressCountry = region.name;
+  else if (COUNTRY_CODE[region.kind]) {
+    address.addressRegion = region.name;
+    address.addressCountry = COUNTRY_CODE[region.kind];
+  }
+  return { '@type': 'Place', name: course.name, address };
+}
+
+function regionPage(region, config, allRegions = []) {
   const title = `Disc golf courses in ${region.name} | Discores`;
   const description = `${region.count} disc golf course${region.count === 1 ? '' : 's'} in ${region.name}. Find a course and keep score with Discores, free with no ads.`;
   const canonical = `${config.siteUrl}courses/${region.slug}.html`;
-  const cities = [...region.cities.entries()].map(([city, list]) => {
+  const entries = [...region.cities.entries()];
+  const cities = entries.map(([city, list]) => {
     const items = list.map((c) => (c.pageSlug
       ? `<li><a href="c/${c.pageSlug}.html">${esc(c.name)}</a></li>`
       : `<li>${esc(c.name)}</li>`)).join('\n');
-    return `<h2>${esc(city)}</h2>\n<ul>\n${items}\n</ul>`;
+    return `<h2 id="${cityId(city)}">${esc(city)}</h2>\n<ul>\n${items}\n</ul>`;
   }).join('\n');
-  const jsonLd = {
-    '@context': 'https://schema.org', '@type': 'ItemList', name: title,
-    itemListElement: [...region.cities.values()].flat().slice(0, 100).map((c, i) => ({
-      '@type': 'ListItem', position: i + 1, name: c.name,
-    })),
-  };
+  // A long page is easier to use with a way to jump to a city.
+  const jump = entries.length >= 4
+    ? `<p>Jump to: ${entries.map(([city]) => `<a href="#${cityId(city)}">${esc(city)}</a>`).join(' &middot; ')}</p>\n`
+    : '';
+  const elsewhere = allRegions.filter((r) => r.slug !== region.slug && r.kind !== 'other').slice(0, 8);
+  const more = elsewhere.length
+    ? `<h2>Disc golf courses in other places</h2>\n<p>${elsewhere.map((r) => `<a href="${r.slug}.html">${esc(r.name)}</a> (${r.count})`).join(' &middot; ')}. <a href="index.html">All places</a></p>`
+    : '';
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Discores', item: config.siteUrl },
+        { '@type': 'ListItem', position: 2, name: 'Courses', item: `${config.siteUrl}courses/index.html` },
+        { '@type': 'ListItem', position: 3, name: region.name, item: canonical },
+      ],
+    },
+    {
+      '@context': 'https://schema.org', '@type': 'ItemList', name: title,
+      itemListElement: [...region.cities.values()].flat().slice(0, 100).map((c, i) => ({
+        '@type': 'ListItem', position: i + 1, item: placeFor(c, region),
+      })),
+    },
+  ];
   const body = `<h1>Disc golf courses in ${esc(region.name)}</h1>
-<p>${region.count} course${region.count === 1 ? '' : 's'} listed in ${esc(region.name)}. Pars and hole details are filled in as players confirm them in the app.</p>
+<p>${esc(summary(region))} Pars and hole details are filled in as players confirm them in the app.</p>
 ${cta(config)}
-${cities}`;
+${jump}${cities}
+${more}`;
   return { path: `courses/${region.slug}.html`, html: shell({ title, description, canonical, body, depth: 1, jsonLd }), url: canonical };
+}
+
+/** The id a city's heading gets, for the jump links. */
+const cityId = (city) => `city-${slug(city)}`;
+
+/** " The most are in Texas (262), Michigan (217) and ..." from the grouped regions, or nothing if there are too few places. */
+function leading(regions) {
+  const top = regions.filter((r) => r.kind !== 'other').slice(0, 3);
+  if (top.length < 3) return '';
+  return ` The most are in ${top[0].name} (${top[0].count}), ${top[1].name} (${top[1].count}) and ${top[2].name} (${top[2].count}).`;
 }
 
 function indexPage(regions, config) {
@@ -199,7 +254,7 @@ function indexPage(regions, config) {
       `<li><a href="${r.slug}.html">${esc(r.name)}</a> (${r.count})</li>`).join('\n')}\n</ul>`;
   };
   const body = `<h1>Disc golf courses</h1>
-<p>${total} courses, by place. Pick one to see what is listed there.</p>
+<p>${total} courses, by place. Pick one to see what is listed there.${leading(regions)}</p>
 ${cta(config)}
 ${group('United States', ['US state'])}
 ${group('Canada', ['province'])}
@@ -234,7 +289,7 @@ function buildCourseSite(courses, config) {
   const regions = groupCourses(courses);
   const files = [indexPage(regions, cfg)];
   for (const region of regions) {
-    files.push(regionPage(region, cfg));
+    files.push(regionPage(region, cfg, regions));
     for (const list of region.cities.values()) {
       for (const c of list) if (c.pageSlug) files.push(coursePage(c, region, cfg));
     }

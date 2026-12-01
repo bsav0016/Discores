@@ -106,6 +106,65 @@ describe('buildCourseSite', () => {
   });
 });
 
+describe('region page content', () => {
+  const many = [
+    c('1', 'Lou A', 'Louisville, KY'), c('2', 'Lou B', 'Louisville, KY'), c('3', 'Lou C', 'Louisville, KY'),
+    c('4', 'Lex A', 'Lexington, KY'), c('5', 'Fort A', 'Frankfort, KY'), c('6', 'Bowl A', 'Bowling Green, KY'),
+    c('7', 'Lone', 'KY'), c('8', 'Tex A', 'Austin, TX'), c('9', 'Tex B', 'Austin, TX'), c('10', 'Tex C', 'Dallas, TX'), c('11', 'Kuusi', 'Espoo, FI'),
+    c('12', 'Mich A', 'Detroit, MI'), c('13', 'Mich B', 'Detroit, MI'), c('14', 'Mich C', 'Lansing, MI'), c('15', 'Mich D', 'Flint, MI'),
+  ];
+  const site = buildCourseSite(many, config);
+  const page = (p) => site.files.find((f) => f.path === p).content;
+  const ld = (html) => [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+
+  it('states only facts the list holds: the count, the cities and the leading city', () => {
+    const ky = page('courses/kentucky.html');
+    expect(ky).toContain('7 courses listed in Kentucky, in 4 cities. Most are in Louisville (3).');
+    // No leader to name when two cities tie, and "Other" (no city) is not counted as a city.
+    expect(page('courses/michigan.html')).toContain('4 courses listed in Michigan, in 3 cities. Most are in Detroit (2).');
+    expect(page('courses/finland.html')).toContain('1 course listed in Finland.');
+    const tie = buildCourseSite([c('1', 'A', 'Austin, TX'), c('2', 'B', 'Austin, TX'), c('3', 'C', 'Dallas, TX'), c('4', 'D', 'Dallas, TX')], config);
+    expect(tie.files.find((f) => f.path === 'courses/texas.html').content).toContain('4 courses listed in Texas, in 2 cities.');
+    expect(tie.files.find((f) => f.path === 'courses/texas.html').content).not.toContain('Most are in');
+  });
+
+  it('adds a jump list for a place with four or more cities, with matching ids, and not for a small one', () => {
+    const ky = page('courses/kentucky.html');
+    expect(ky).toContain('Jump to: <a href="#city-bowling-green">Bowling Green</a>');
+    expect(ky).toContain('<h2 id="city-louisville">Louisville</h2>');
+    for (const [, id] of ky.matchAll(/href="#(city-[^"]+)"/g)) expect(ky).toContain(`id="${id}"`);
+    expect(page('courses/texas.html')).not.toContain('Jump to:');
+  });
+
+  it('links to the biggest other places and back to the index, without linking to itself', () => {
+    const ky = page('courses/kentucky.html');
+    expect(ky).toContain('<h2>Disc golf courses in other places</h2>');
+    expect(ky).toContain('<a href="texas.html">Texas</a> (3)');
+    expect(ky).toContain('<a href="index.html">All places</a>');
+    const more = ky.slice(ky.indexOf('other places'));
+    expect(more).not.toContain('href="kentucky.html"');
+  });
+
+  it('describes the page and its courses to search engines with a breadcrumb and a place for each course', () => {
+    const [crumbs, list] = ld(page('courses/kentucky.html'))[0];
+    expect(crumbs['@type']).toBe('BreadcrumbList');
+    expect(crumbs.itemListElement.map((e) => e.name)).toEqual(['Discores', 'Courses', 'Kentucky']);
+    expect(crumbs.itemListElement[2].item).toBe('https://example.test/Discores/courses/kentucky.html');
+    expect(list['@type']).toBe('ItemList');
+    const lou = list.itemListElement.find((e) => e.item.name === 'Lou A').item;
+    expect(lou).toEqual({ '@type': 'Place', name: 'Lou A', address: { '@type': 'PostalAddress', addressLocality: 'Louisville', addressRegion: 'Kentucky', addressCountry: 'US' } });
+    const fi = ld(page('courses/finland.html'))[0][1].itemListElement[0].item;
+    expect(fi.address).toEqual({ '@type': 'PostalAddress', addressLocality: 'Espoo', addressCountry: 'Finland' });
+  });
+
+  it('puts the leading places on the index and keeps hostile names out of the markup', () => {
+    expect(page('courses/index.html')).toContain('The most are in Kentucky (7), Michigan (4) and Texas (3).');
+    const bad = buildCourseSite([c('1', '"><script>alert(1)</script>', 'Austin, TX')], config);
+    const html = bad.files.find((f) => f.path === 'courses/texas.html').content;
+    expect(html).not.toContain('<script>alert');
+  });
+});
+
 describe('parsePoint', () => {
   it('reads a Postgres point as longitude and latitude', () => {
     expect(parsePoint('(-78.64,35.78)')).toEqual({ lon: -78.64, lat: 35.78 });

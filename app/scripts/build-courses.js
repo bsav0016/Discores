@@ -48,6 +48,27 @@ function parsePoint(value) {
   return m ? { lon: Number(m[1]), lat: Number(m[2]) } : null;
 }
 
+/**
+ * Findings of the nightly research routine that the database has accepted (see migration 0032), by course: a website, a map
+ * link, a par list, each with its sources. Optional: if the table is not there yet or cannot be read, the pages are built
+ * without them, because the course list itself is what must not fail.
+ */
+async function loadResearch(settings) {
+  const byCourse = new Map();
+  try {
+    const rows = await fetchAll(settings, 'course_research', 'select=course_id,kind,url,pars,source_urls,authoritative&status=eq.accepted&order=id');
+    for (const r of rows) {
+      if (!byCourse.has(r.course_id)) byCourse.set(r.course_id, {});
+      const entry = byCourse.get(r.course_id);
+      if (r.kind === 'pars') entry.pars = { pars: r.pars, sources: r.source_urls, authoritative: r.authoritative };
+      else if (r.kind === 'website' || r.kind === 'map') entry[r.kind] = { url: r.url, sources: r.source_urls, authoritative: r.authoritative };
+    }
+  } catch (e) {
+    console.warn(`No researched course details this time (${e.message}).`);
+  }
+  return byCourse;
+}
+
 async function loadCourses(settings) {
   const courses = await fetchAll(settings, 'courses', 'select=id,name,area,location_approx&order=id');
   const layouts = await fetchAll(settings, 'course_layouts', 'select=id,course_id,verified,hole_count&order=id');
@@ -68,9 +89,11 @@ async function loadCourses(settings) {
       if (!parsByCourse.has(l.course_id)) parsByCourse.set(l.course_id, pars);
     }
   }
+  const research = await loadResearch(settings);
   return courses.map((c) => ({
     id: c.id, name: c.name, area: c.area, location: parsePoint(c.location_approx),
     verifiedPars: parsByCourse.get(c.id) || null,
+    research: research.get(c.id) || null,
   }));
 }
 
@@ -97,4 +120,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parsePoint };
+module.exports = { parsePoint, loadResearch };

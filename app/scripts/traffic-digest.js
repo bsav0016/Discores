@@ -28,7 +28,7 @@ function makeClient({ code, token, fetchImpl = fetch, gap = GAP_MS }) {
       if (!res.ok) {
         // GoatCounter explains refusals in a short error field; never the key.
         const body = await res.json().catch(() => ({}));
-        throw new Error(`GoatCounter answered HTTP ${res.status}${body.error ? `: ${String(body.error).slice(0, 120)}` : ''}`);
+        throw new Error(`GoatCounter answered HTTP ${res.status} for ${path}${body.error ? `: ${String(body.error).slice(0, 120)}` : ''}`);
       }
       return res.json();
     }

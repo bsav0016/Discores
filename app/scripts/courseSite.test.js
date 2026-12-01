@@ -1,5 +1,5 @@
-const { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks } = require('./courseSite');
-const { parsePoint } = require('./build-courses');
+const { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars } = require('./courseSite');
+const { parsePoint, loadResearch } = require('./build-courses');
 
 const config = { siteUrl: 'https://example.test/Discores/', appStoreUrl: '', playStoreUrl: '' };
 const c = (id, name, area, extra = {}) => ({ id, name, area, location: null, verifiedPars: null, ...extra });
@@ -198,6 +198,111 @@ describe('map links', () => {
     expect(page).toContain('query=Oak%20%22Run%22%20%26%20Co%20disc%20golf%20Raleigh%2C%20NC');
     expect(page).not.toContain('href="https://www.google.com/maps/search/?api=1&query=Oak "');
     expect(page).toContain('&amp;query=');
+  });
+});
+
+describe('researched course details', () => {
+  const found = {
+    website: { url: 'https://maple.example/', sources: ['https://maple.example/'], authoritative: true },
+    map: { url: 'https://maple.example/map.pdf', sources: ['https://maple.example/'], authoritative: true },
+    pars: { pars: [3, 4, 3], sources: ['https://maple.example/card', 'https://other.example/maple'], authoritative: true },
+  };
+  const course = (over = {}) => c('11111111-aaaa', 'Maple Hill', 'Raleigh, NC', { research: found, ...over });
+  const build = (list) => buildCourseSite(list, config);
+  const file = (site, p) => site.files.find((f) => f.path === p)?.content;
+
+  it('puts a course website and course map before the map searches in the region list', () => {
+    const page = file(build([course({ research: { website: found.website, map: found.map } })]), 'courses/north-carolina.html');
+    expect(page).toContain('<a href="https://maple.example/" rel="nofollow noopener">Website</a> &middot; <a href="https://maple.example/map.pdf" rel="nofollow noopener">Course map</a> &middot; <a href="https://www.google.com');
+    // Website and map alone do not earn a course page: only pars do.
+    expect(build([course({ research: { website: found.website } })]).coursePages).toBe(0);
+  });
+
+  it('gives a course its own page when researched pars exist, saying where they came from and that players have not confirmed them', () => {
+    const site = build([course()]);
+    expect(site.coursePages).toBe(1);
+    const page = file(site, 'courses/c/maple-hill-11111111.html');
+    expect(page).toContain('3 holes');
+    expect(page).toContain('par 10');
+    expect(page).toContain('<td>3</td><td>4</td><td>3</td>');
+    expect(page).toContain('Pars as listed by <a href="https://maple.example/card" rel="nofollow noopener">maple.example</a>, <a href="https://other.example/maple"');
+    expect(page).toContain('not yet confirmed by players');
+    expect(page).not.toContain('Pars confirmed by players in the Discores app');
+    expect(page).toContain('as listed by maple.example. Not yet confirmed by players.');
+    expect(file(site, 'courses/north-carolina.html')).toContain('<a href="c/maple-hill-11111111.html">Maple Hill</a>');
+  });
+
+  it('describes the course page to search engines with its address and website', () => {
+    const html = file(build([course()]), 'courses/c/maple-hill-11111111.html');
+    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+    expect(ld).toMatchObject({ '@type': 'Place', name: 'Maple Hill', url: 'https://maple.example/' });
+    expect(ld.address).toMatchObject({ addressLocality: 'Raleigh', addressRegion: 'North Carolina', addressCountry: 'US' });
+  });
+
+  it('prefers the pars players confirmed over researched ones, and never calls researched pars confirmed', () => {
+    const both = course({ verifiedPars: [4, 4, 4, 4] });
+    expect(pagePars(both)).toEqual({ pars: [4, 4, 4, 4], confirmed: true, sources: [] });
+    const page = file(build([both]), 'courses/c/maple-hill-11111111.html');
+    expect(page).toContain('4 holes');
+    expect(page).toContain('Pars confirmed by players in the Discores app.');
+    expect(page).not.toContain('Pars as listed by');
+    expect(pagePars(course())).toMatchObject({ confirmed: false });
+  });
+
+  it('shows researched pars only with at least one safe source link', () => {
+    expect(pagePars(course({ research: { pars: { pars: [3, 3], sources: [] } } }))).toBeNull();
+    expect(pagePars(course({ research: { pars: { pars: [3, 3], sources: ['javascript:alert(1)', 'http://plain.example/'] } } }))).toBeNull();
+    expect(pagePars(course({ research: { pars: { pars: [], sources: ['https://a.example/'] } } }))).toBeNull();
+  });
+
+  it('keeps unsafe or odd links out of the markup', () => {
+    const bad = course({ research: {
+      website: { url: 'javascript:alert(1)' }, map: { url: 'https://x.example/"><script>alert(1)</script>' },
+      pars: { pars: [3, 3], sources: ['https://s.example/a"onmouseover="x'] },
+    } });
+    const site = build([bad]);
+    const html = [...site.files.filter((f) => f.path.endsWith('.html'))].map((f) => f.content).join('\n');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('<script>alert');
+    expect(html).not.toContain('"onmouseover=');
+  });
+
+  it('a course with nothing researched is unchanged', () => {
+    const site = build([c('1', 'Plain', 'Raleigh, NC')]);
+    expect(site.coursePages).toBe(0);
+    expect(file(site, 'courses/north-carolina.html')).toContain('<li>Plain <span class="maps"><a href="https://www.google.com');
+  });
+});
+
+describe('loadResearch', () => {
+  const settings = { url: 'https://db.example', key: 'anon' };
+  const answer = (rows, ok = true, status = 200) => ({ ok, status, json: async () => rows });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('asks only for accepted rows and groups them by course and kind', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(answer([
+      { course_id: 'a', kind: 'website', url: 'https://a.example/', pars: null, source_urls: ['https://a.example/'], authoritative: true },
+      { course_id: 'a', kind: 'pars', url: null, pars: [3, 4], source_urls: ['https://a.example/card'], authoritative: true },
+      { course_id: 'b', kind: 'map', url: 'https://b.example/map', pars: null, source_urls: ['https://x.example/', 'https://y.example/'], authoritative: false },
+      { course_id: 'b', kind: 'other', url: 'https://b.example/', pars: null, source_urls: ['https://x.example/'], authoritative: true },
+    ]));
+    const research = await loadResearch(settings);
+    expect(fetchMock.mock.calls[0][0]).toContain('/rest/v1/course_research?');
+    expect(fetchMock.mock.calls[0][0]).toContain('status=eq.accepted');
+    expect(research.get('a')).toEqual({
+      website: { url: 'https://a.example/', sources: ['https://a.example/'], authoritative: true },
+      pars: { pars: [3, 4], sources: ['https://a.example/card'], authoritative: true },
+    });
+    expect(research.get('b')).toEqual({ map: { url: 'https://b.example/map', sources: ['https://x.example/', 'https://y.example/'], authoritative: false } });
+  });
+
+  it('builds without research when the table is missing or cannot be read, instead of failing the build', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(global, 'fetch').mockResolvedValue(answer({}, false, 404));
+    expect((await loadResearch(settings)).size).toBe(0);
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('offline'));
+    expect((await loadResearch(settings)).size).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });
 

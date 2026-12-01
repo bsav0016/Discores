@@ -85,6 +85,30 @@ function regionFor(area, location) {
   return make('Other places', 'other');
 }
 
+const SAFE_URL = /^https:\/\/[^\s"'<>]+$/;
+const safeUrl = (u) => (typeof u === 'string' && SAFE_URL.test(u) ? u : null);
+const hostOf = (u) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The par list a course page shows: pars players confirmed in the app come first; otherwise pars the research routine
+ * found (and the database accepted), with the pages they came from. null when there is neither.
+ */
+function pagePars(course) {
+  if (course.verifiedPars) return { pars: course.verifiedPars, confirmed: true, sources: [] };
+  const found = course.research && course.research.pars;
+  if (found && Array.isArray(found.pars) && found.pars.length) {
+    const sources = [...new Set((found.sources || []).map(safeUrl).filter(Boolean))];
+    if (sources.length) return { pars: found.pars, confirmed: false, sources };
+  }
+  return null;
+}
+
 /** Groups courses by region, then by city, each list sorted. Duplicate name+area rows are dropped. */
 function groupCourses(courses) {
   const seen = new Set();
@@ -100,7 +124,7 @@ function groupCourses(courses) {
     const region = regions.get(r.slug);
     const city = r.city || 'Other';
     if (!region.cities.has(city)) region.cities.set(city, []);
-    region.cities.get(city).push({ ...c, name, pageSlug: c.verifiedPars ? `${slug(name)}-${String(c.id).slice(0, 8)}` : null });
+    region.cities.get(city).push({ ...c, name, pageSlug: pagePars(c) ? `${slug(name)}-${String(c.id).slice(0, 8)}` : null });
     region.count++;
   }
   for (const region of regions.values()) {
@@ -185,7 +209,16 @@ function mapLinks(course, region) {
 /** The small "Google Maps · Apple Maps" links after a course name in a list. */
 function mapLinksHtml(course, region) {
   const m = mapLinks(course, region);
-  return ` <span class="maps"><a href="${esc(m.google)}" rel="nofollow noopener">Google Maps</a> &middot; <a href="${esc(m.apple)}" rel="nofollow noopener">Apple Maps</a></span>`;
+  const own = course.research || {};
+  const site = safeUrl(own.website && own.website.url);
+  const map = safeUrl(own.map && own.map.url);
+  const links = [
+    site && `<a href="${esc(site)}" rel="nofollow noopener">Website</a>`,
+    map && `<a href="${esc(map)}" rel="nofollow noopener">Course map</a>`,
+    `<a href="${esc(m.google)}" rel="nofollow noopener">Google Maps</a>`,
+    `<a href="${esc(m.apple)}" rel="nofollow noopener">Apple Maps</a>`,
+  ].filter(Boolean);
+  return ` <span class="maps">${links.join(' &middot; ')}</span>`;
 }
 
 /** One sentence of facts the list already holds: how many courses, in how many cities, and the leading city if there is one. */
@@ -287,21 +320,31 @@ ${group('Elsewhere', ['other'])}`;
 }
 
 function coursePage(course, region, config) {
-  const pars = course.verifiedPars;
+  const info = pagePars(course);
+  const pars = info.pars;
   const total = pars.reduce((a, b) => a + b, 0);
   const place = course.area || region.name;
+  const hosts = info.sources.map(hostOf).filter(Boolean);
   const title = `${course.name}, ${place} | Disc golf course pars | Discores`;
-  const description = `${course.name} in ${place}: ${pars.length} holes, par ${total}. Hole-by-hole pars, confirmed by players. Keep score with Discores.`;
+  const description = info.confirmed
+    ? `${course.name} in ${place}: ${pars.length} holes, par ${total}. Hole-by-hole pars, confirmed by players. Keep score with Discores.`
+    : `${course.name} in ${place}: ${pars.length} holes, par ${total} as listed by ${hosts[0]}. Not yet confirmed by players. Keep score with Discores.`;
   const canonical = `${config.siteUrl}courses/c/${course.pageSlug}.html`;
   const header = pars.map((_, i) => `<th>${i + 1}</th>`).join('');
   const row = pars.map((p) => `<td>${p}</td>`).join('');
+  const sourceLinks = info.sources.map((u) => `<a href="${esc(u)}" rel="nofollow noopener">${esc(hostOf(u) || u)}</a>`).join(', ');
+  const provenance = info.confirmed
+    ? '<p>Pars confirmed by players in the Discores app.</p>'
+    : `<p>Pars as listed by ${sourceLinks}. These are <strong>not yet confirmed by players</strong>; pars are confirmed once players in the Discores app agree on them.</p>`;
+  const website = safeUrl(course.research && course.research.website && course.research.website.url);
+  const jsonLd = { '@context': 'https://schema.org', ...placeFor(course, region), ...(website ? { url: website } : {}) };
   const body = `<h1>${esc(course.name)}</h1>
-<p>${esc(place)} · ${pars.length} holes · par ${total}</p>
-<p>Pars confirmed by players in the Discores app.</p>
+<p>${esc(place)} · ${pars.length} holes · par ${total}${mapLinksHtml(course, region)}</p>
+${provenance}
 <div style="overflow-x:auto"><table><tr><th>Hole</th>${header}</tr><tr><th>Par</th>${row}</tr></table></div>
 ${cta(config)}
 <p><a href="../${region.slug}.html">More disc golf courses in ${esc(region.name)}</a></p>`;
-  return { path: `courses/c/${course.pageSlug}.html`, html: shell({ title, description, canonical, body, depth: 2 }), url: canonical };
+  return { path: `courses/c/${course.pageSlug}.html`, html: shell({ title, description, canonical, body, depth: 2, jsonLd }), url: canonical };
 }
 
 /** Everything to write: the region pages, the index, a page per course with confirmed pars, the sitemap and robots.txt. */
@@ -328,4 +371,4 @@ function buildCourseSite(courses, config) {
   };
 }
 
-module.exports = { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks };
+module.exports = { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars };

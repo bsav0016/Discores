@@ -1,4 +1,4 @@
-const { slug, splitArea, regionFor, groupCourses, buildCourseSite } = require('./courseSite');
+const { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks } = require('./courseSite');
 const { parsePoint } = require('./build-courses');
 
 const config = { siteUrl: 'https://example.test/Discores/', appStoreUrl: '', playStoreUrl: '' };
@@ -77,7 +77,7 @@ describe('buildCourseSite', () => {
   it('lists courses on the region page, linking only the ones with a page, and escapes names', () => {
     const page = file('courses/north-carolina.html');
     expect(page).toContain('<a href="c/maple-hill-11111111.html">Maple Hill</a>');
-    expect(page).toContain('<li>Oak Run &lt;script&gt;</li>');
+    expect(page).toContain('<li>Oak Run &lt;script&gt; <span class="maps">');
     expect(page).not.toContain('<script>Oak');
     expect(page).toContain('<link rel="canonical" href="https://example.test/Discores/courses/north-carolina.html">');
     expect(page).toContain('© OpenStreetMap contributors');
@@ -162,6 +162,42 @@ describe('region page content', () => {
     const bad = buildCourseSite([c('1', '"><script>alert(1)</script>', 'Austin, TX')], config);
     const html = bad.files.find((f) => f.path === 'courses/texas.html').content;
     expect(html).not.toContain('<script>alert');
+  });
+});
+
+describe('map links', () => {
+  const region = { name: 'North Carolina' };
+
+  it('search Google Maps and Apple Maps for the course name and town', () => {
+    const links = mapLinks({ name: 'Maple Hill', area: 'Raleigh, NC', location: { lon: -78.6, lat: 35.8 } }, region);
+    expect(links.google).toBe('https://www.google.com/maps/search/?api=1&query=Maple%20Hill%20disc%20golf%20Raleigh%2C%20NC');
+    expect(links.apple).toBe('https://maps.apple.com/?q=Maple%20Hill%20disc%20golf%20Raleigh%2C%20NC');
+  });
+
+  it('do not repeat "disc golf" when the name already says it', () => {
+    expect(mapLinks({ name: 'A.J. Jolly Disc Golf Course', area: 'Alexandria, KY' }, region).google).toContain('query=A.J.%20Jolly%20Disc%20Golf%20Course%20Alexandria%2C%20KY');
+    expect(mapLinks({ name: 'Riney B Disk Golf', area: 'X, KY' }, region).google).not.toContain('disc%20golf');
+    expect(mapLinks({ name: 'Cadiz Park DGC', area: 'X, KY' }, region).google).not.toContain('disc%20golf');
+  });
+
+  it('never use the rounded coordinates, fall back to the region when there is no town, and encode odd names', () => {
+    const links = mapLinks({ name: 'A&B "Park" <x>', area: '', location: { lon: -78.6, lat: 35.8 } }, region);
+    expect(links.google).not.toContain('35.8');
+    expect(links.google).toContain('North%20Carolina');
+    expect(links.google).toContain('A%26B%20%22Park%22%20%3Cx%3E');
+  });
+
+  it('are beside every course on a region page, with or without its own page, and escaped', () => {
+    const site = buildCourseSite([
+      { id: '11111111-aaaa', name: 'Maple Hill', area: 'Raleigh, NC', location: null, verifiedPars: [3, 4, 3] },
+      { id: '22222222-bbbb', name: 'Oak "Run" & Co', area: 'Raleigh, NC', location: null, verifiedPars: null },
+    ], config);
+    const page = site.files.find((f) => f.path === 'courses/north-carolina.html').content;
+    expect(page.match(/Google Maps<\/a> &middot; <a href="https:\/\/maps\.apple\.com/g)).toHaveLength(2);
+    expect(page).toContain('rel="nofollow noopener"');
+    expect(page).toContain('query=Oak%20%22Run%22%20%26%20Co%20disc%20golf%20Raleigh%2C%20NC');
+    expect(page).not.toContain('href="https://www.google.com/maps/search/?api=1&query=Oak "');
+    expect(page).toContain('&amp;query=');
   });
 });
 

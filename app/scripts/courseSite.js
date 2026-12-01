@@ -138,6 +138,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
   nav { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:16px; font-weight:600; }
   .cta { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin:16px 0; }
   table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:4px 10px; text-align:center; }
+  .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }
   footer { color:var(--muted); font-size:13px; margin-top:24px; }
 </style>
 </head>
@@ -165,6 +166,27 @@ function cta(config) {
 }
 
 const COUNTRY_CODE = { 'US state': 'US', province: 'CA', state: 'AU' };
+
+/**
+ * Map-search links for a course: Google Maps and Apple Maps, searching for its name and town. Searching by name lands on the
+ * real place; the course's own coordinates are only stored rounded to about 1 km and are not used here.
+ */
+function mapLinks(course, region) {
+  // "disc golf" helps a map search when the name does not already say what it is.
+  const says = /\b(disc|disk|frisbee)\s*golf\b|\bdgc\b|\bfrolf\b/i.test(course.name);
+  const query = `${course.name}${says ? '' : ' disc golf'} ${course.area || region.name}`;
+  const q = encodeURIComponent(query);
+  return {
+    google: `https://www.google.com/maps/search/?api=1&query=${q}`,
+    apple: `https://maps.apple.com/?q=${q}`,
+  };
+}
+
+/** The small "Google Maps · Apple Maps" links after a course name in a list. */
+function mapLinksHtml(course, region) {
+  const m = mapLinks(course, region);
+  return ` <span class="maps"><a href="${esc(m.google)}" rel="nofollow noopener">Google Maps</a> &middot; <a href="${esc(m.apple)}" rel="nofollow noopener">Apple Maps</a></span>`;
+}
 
 /** One sentence of facts the list already holds: how many courses, in how many cities, and the leading city if there is one. */
 function summary(region) {
@@ -196,8 +218,8 @@ function regionPage(region, config, allRegions = []) {
   const entries = [...region.cities.entries()];
   const cities = entries.map(([city, list]) => {
     const items = list.map((c) => (c.pageSlug
-      ? `<li><a href="c/${c.pageSlug}.html">${esc(c.name)}</a></li>`
-      : `<li>${esc(c.name)}</li>`)).join('\n');
+      ? `<li><a href="c/${c.pageSlug}.html">${esc(c.name)}</a>${mapLinksHtml(c, region)}</li>`
+      : `<li>${esc(c.name)}${mapLinksHtml(c, region)}</li>`)).join('\n');
     return `<h2 id="${cityId(city)}">${esc(city)}</h2>\n<ul>\n${items}\n</ul>`;
   }).join('\n');
   // A long page is easier to use with a way to jump to a city.
@@ -306,4 +328,4 @@ function buildCourseSite(courses, config) {
   };
 }
 
-module.exports = { slug, splitArea, regionFor, groupCourses, buildCourseSite };
+module.exports = { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks };

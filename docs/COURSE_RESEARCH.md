@@ -40,6 +40,23 @@ The `authoritative` flag is the routine's claim, which the database cannot check
    ```
 3. Give the routine the key and the project's public URL and anon key (the same public values the app ships with).
 
+## The queue and the commands
+
+Migration 0033 adds the queue: `next_courses_to_research(key, n)` hands out up to `n` (at most 50) courses that have never been handed out, biggest places first, skipping courses whose pars players have confirmed, and marks them as handed out. A run that stops half way therefore never starts over on the same courses. To research a course again, delete its row: `delete from course_research_tried where course_id = '<course id>';` (or `delete from course_research_tried;` for everything).
+
+Two commands, in `app/scripts/course-research.js`, need only Node and the key in `DISCORES_RESEARCH_KEY` (or in `~/.discores-research-key`; never printed):
+
+```
+node app/scripts/course-research.js next 10            # the next 10 courses, as JSON
+node app/scripts/course-research.js submit findings.json   # send findings; prints what was accepted, pending or dropped
+```
+
+`submit` checks the database's rules locally first and drops a bad finding with the reason instead of sending it.
+
+## The nightly routine
+
+`docs/COURSE_RESEARCH_ROUTINE.md` holds the complete instructions for the scheduled Claude routine that does this each night: fetch ten courses, research them on the web, write the findings, submit them, and report the counts. It needs the key as a secret environment variable, network access to the project's database and to ordinary websites, and the repository.
+
 ## How the routine calls it
 
 ```

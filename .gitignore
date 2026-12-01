@@ -37,3 +37,10 @@ docs/store/screenshots/
 # local Claude Code config
 .claude/
 __pycache__/
+
+# Scratch files from supabase/research (they contain the course list)
+candidates.json
+osm_sites.json
+overture_sites.json
+checked.json
+verified*.json

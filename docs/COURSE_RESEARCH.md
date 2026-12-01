@@ -53,6 +53,10 @@ node app/scripts/course-research.js submit findings.json   # send findings; prin
 
 `submit` checks the database's rules locally first and drops a bad finding with the reason instead of sending it.
 
+## First fill from map data
+
+`supabase/research/` has the scripts that read the `website` field OpenStreetMap and Overture list for many courses, check each page (https, allowed by robots.txt, names the course and its town, not a directory) and send what passes. See `supabase/research/README.md`. The first run (2026-12-01) sent 425 websites; all were accepted.
+
 ## The nightly routine
 
 `docs/COURSE_RESEARCH_ROUTINE.md` holds the complete instructions for the scheduled Claude routine that does this each night: fetch ten courses, research them on the web, write the findings, submit them, and report the counts. It needs the key as a secret environment variable, network access to the project's database and to ordinary websites, and the repository.

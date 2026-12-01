@@ -16,7 +16,7 @@ Each has an `id`, a `name` and an `area` (a town and state or country code, like
 
 **Only send a finding about a page you actually opened and read.** A page you only saw in search results (a title or a snippet) does not count. If your page-reading tool is blocked, or a site shows a bot check or needs JavaScript so you cannot read it, you have not verified it: send nothing for it. Sending nothing is always acceptable.
 
-Search for the course name with its town and "disc golf". Open the most promising pages. Check that the page is about *this* course: both the name and the town (or park) must match. If two courses share a name, use the town to tell them apart. If you are not sure, send nothing for that course. An empty result is fine and expected for many courses; a wrong result is not.
+**Work through the courses one at a time and give each a real effort.** For each course run at least two different searches before you give up on it, for example the name with its town and "disc golf", then the name with "scorecard" or "course map", then the town's parks and recreation department or the club that plays there. Open the best two or three results and read them. A page often lists the course under a longer or slightly different name ("Hoover Reservoir" for "Brent Hambrick Memorial"); that is fine if the town and the facts match. Do not stop after a handful of courses; a short answer for a long list usually means too little looking. Check that the page is about *this* course: both the name and the town (or park) must match. If two courses share a name, use the town to tell them apart. If you are not sure, send nothing for that course. An empty result is fine and expected for many courses; a wrong result is not.
 
 ## Trust
 

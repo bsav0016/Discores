@@ -138,7 +138,7 @@ const CREDIT =
   'Some course data © OpenStreetMap contributors (ODbL), Overture Maps Foundation (CDLA Permissive 2.0) and ' +
   'Foursquare Labs, Inc. (Apache 2.0). Copyright 2024 Foursquare Labs, Inc. All rights reserved.';
 
-function shell({ title, description, canonical, body, depth, jsonLd }) {
+function shell({ title, description, canonical, body, depth, jsonLd, head = '', wide = false, extraCss = '' }) {
   const up = '../'.repeat(depth);
   return `<!doctype html>
 <html lang="en">
@@ -163,12 +163,12 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
   .cta { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin:16px 0; }
   table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:4px 10px; text-align:center; }
   .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }
-  footer { color:var(--muted); font-size:13px; margin-top:24px; }
+  footer { color:var(--muted); font-size:13px; margin-top:24px; }${wide ? '\n  main { max-width:980px; }' : ''}${extraCss}
 </style>
-</head>
+${head ? `${head}\n` : ''}</head>
 <body>
 <main>
-<nav><a href="${up}index.html">Discores</a><a href="${up}courses/index.html">Courses</a><a href="${up}privacy.html">Privacy Policy</a></nav>
+<nav><a href="${up}index.html">Discores</a><a href="${up}courses/index.html">Courses</a><a href="${up}courses/map.html">Map</a><a href="${up}privacy.html">Privacy Policy</a></nav>
 <article>
 ${body}
 </article>
@@ -188,6 +188,8 @@ function cta(config) {
   const where = links.length ? ` Get it on ${links.join(' or ')}.` : '';
   return `<div class="cta"><strong>Keep score with Discores.</strong> Free, no ads, works offline, and friends can score the round together.${where}</div>`;
 }
+
+const { mapRows, mapPage } = require('./courseMap');
 
 const COUNTRY_CODE = { 'US state': 'US', province: 'CA', state: 'AU' };
 
@@ -406,14 +408,20 @@ function buildCourseSite(courses, config) {
       for (const c of list) if (c.pageSlug) files.push(coursePage(c, region, cfg));
     }
   }
+  // The course map page and its data (every course with a public exact position, once per name and area).
+  const mapCourses = regions.flatMap((r) => [...r.cities.values()].flat());
+  const rows = mapRows(mapCourses);
+  const mapFile = { path: 'courses/map.html', html: mapPage(cfg, shell), url: `${cfg.siteUrl}courses/map.html` };
+  files.push(mapFile);
   const urls = [cfg.siteUrl, ...files.map((f) => f.url)];
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
     .map((u) => `<url><loc>${esc(u)}</loc></url>`).join('\n')}\n</urlset>\n`;
   const robots = `User-agent: *\nAllow: /\n\nSitemap: ${cfg.siteUrl}sitemap.xml\n`;
   return {
     files: [...files.map(({ path, html }) => ({ path, content: html })),
+      { path: 'courses/map-data.json', content: JSON.stringify(rows) },
       { path: 'sitemap.xml', content: sitemap }, { path: 'robots.txt', content: robots }],
-    regions: regions.length, courses: regions.reduce((n, r) => n + r.count, 0),
+    regions: regions.length, courses: regions.reduce((n, r) => n + r.count, 0), mapped: rows.length,
     coursePages: files.filter((f) => f.path.startsWith('courses/c/')).length,
   };
 }

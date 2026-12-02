@@ -15,6 +15,7 @@ const isHttps = (u) => typeof u === 'string' && HTTPS.test(u) && u.length <= 500
 /** The problem with one finding, or null if it passes the database's rules. */
 function problemWith(item) {
   if (!item || typeof item !== 'object') return 'not an object';
+  if (item.link_problem) return item.link_problem;
   if (typeof item.course_id !== 'string' || !UUID.test(item.course_id)) return 'course_id is not a course id';
   if (!KINDS.includes(item.kind)) return `kind must be one of ${KINDS.join(', ')}`;
   if (!Array.isArray(item.source_urls) || item.source_urls.length < 1 || item.source_urls.length > 5 || !item.source_urls.every(isHttps)) {
@@ -161,4 +162,25 @@ async function upgradeLinks(findings, options) {
   }));
 }
 
-module.exports = { upgradeLinks, httpsWorks, KINDS, MAX_ITEMS, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings };
+/** Why a website or map link is no good (a 404, a server error, no answer), or null when it answers. A 403 or 429 is fine: bot checks turn scripts away, not people. */
+async function linkProblem(url, { fetchImpl = fetch, timeoutMs = 10000 } = {}) {
+  try {
+    const res = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
+    if (res.status < 400 || [401, 403, 405, 429].includes(res.status)) return null;
+    return `the link does not load (HTTP ${res.status})`;
+  } catch {
+    return 'the link does not load (no answer)';
+  }
+}
+
+/** Marks website and map findings whose link does not load, so problemWith drops them with the reason. */
+async function verifyLinks(findings, options) {
+  if (!Array.isArray(findings)) return findings;
+  return Promise.all(findings.map(async (item) => {
+    if (!item || typeof item !== 'object' || !['website', 'map'].includes(item.kind) || !isHttps(item.url)) return item;
+    const problem = await linkProblem(item.url, options);
+    return problem ? { ...item, link_problem: problem } : item;
+  }));
+}
+
+module.exports = { verifyLinks, linkProblem, upgradeLinks, httpsWorks, KINDS, MAX_ITEMS, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings };

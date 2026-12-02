@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { upgradeLinks, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings } = require('./courseResearch');
+const { verifyLinks, linkProblem, upgradeLinks, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings } = require('./courseResearch');
 
 const ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const ID2 = '1a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -160,6 +160,30 @@ describe('upgradeLinks', () => {
     const fetchImpl = jest.fn();
     const input = [website(), pars(), null];
     expect(await upgradeLinks(input, { fetchImpl })).toEqual(input);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+describe('verifyLinks', () => {
+  const answers = (status) => jest.fn(async () => ({ status }));
+
+  it('keeps links that load, including ones that turn bots away', async () => {
+    expect(await linkProblem('https://a.example/', { fetchImpl: answers(200) })).toBeNull();
+    expect(await linkProblem('https://a.example/', { fetchImpl: answers(403) })).toBeNull();
+  });
+
+  it('marks a link that is gone or unreachable, and problemWith then drops it with the reason', async () => {
+    const [gone] = await verifyLinks([website({ kind: 'map', url: 'https://a.example/map.pdf' })], { fetchImpl: answers(404) });
+    expect(problemWith(gone)).toMatch(/HTTP 404/);
+    const fetchImpl = jest.fn(async () => { throw new Error('connect failed'); });
+    const [down] = await verifyLinks([website()], { fetchImpl });
+    expect(problemWith(down)).toMatch(/no answer/);
+    expect(checkFindings([gone, down, pars()]).send).toEqual([pars()]);
+  });
+
+  it('does not fetch for pars or when the link is not https', async () => {
+    const fetchImpl = jest.fn();
+    const input = [pars(), website({ url: 'http://x.example/' })];
+    expect(await verifyLinks(input, { fetchImpl })).toEqual(input);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

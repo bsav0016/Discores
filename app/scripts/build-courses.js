@@ -99,11 +99,14 @@ async function loadCourses(settings) {
 
 async function main() {
   const out = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', 'site'));
-  const courses = await loadCourses(publicSettings());
+  const settings = publicSettings();
+  const courses = await loadCourses(settings);
   if (courses.length < MIN_COURSES) throw new Error(`Only ${courses.length} courses came back; refusing to publish.`);
   const site = buildCourseSite(courses, {
     siteUrl: process.env.SITE_URL || 'https://bsav0016.github.io/Discores/',
     appStoreUrl: process.env.APP_STORE_URL, playStoreUrl: process.env.PLAY_STORE_URL,
+    // The public address and key the app ships with; the pages use them to add links found since the build (liveLinksScript).
+    supabaseUrl: settings.url, supabaseKey: settings.key,
   });
   for (const f of site.files) {
     const target = path.join(out, f.path);

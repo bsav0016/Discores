@@ -218,7 +218,51 @@ function mapLinksHtml(course, region) {
     `<a href="${esc(m.google)}" rel="nofollow noopener">Google Maps</a>`,
     `<a href="${esc(m.apple)}" rel="nofollow noopener">Apple Maps</a>`,
   ].filter(Boolean);
-  return ` <span class="maps">${links.join(' &middot; ')}</span>`;
+  const have = [site && 'website', map && 'map'].filter(Boolean).join(' ');
+  const tag = course.id ? ` data-course="${esc(course.id)}" data-have="${have}"` : '';
+  return ` <span class="maps"${tag}>${links.join(' &middot; ')}</span>`;
+}
+
+/**
+ * A small script for pages that list courses: it asks the database (a public read of the accepted rows, the same one the
+ * app uses) for the Website and Course map links of the listed courses that had none when the page was built, and adds
+ * them, so a finding from last night shows without waiting for the next rebuild. The page is complete without it (the
+ * links built in are what search engines see); if the request fails nothing changes. The address and key are the public
+ * ones the app ships with.
+ */
+function liveLinksScript(config) {
+  if (!config.supabaseUrl || !config.supabaseKey) return '';
+  const settings = JSON.stringify({ url: config.supabaseUrl.replace(/\/$/, ''), key: config.supabaseKey }).replace(/</g, '\\u003c');
+  return `<script>
+(function () {
+  var S = ${settings};
+  var spans = document.querySelectorAll('.maps[data-course]');
+  var missing = {}, ids = [];
+  for (var i = 0; i < spans.length; i++) {
+    var have = (spans[i].getAttribute('data-have') || '').split(' ');
+    if (have.indexOf('website') < 0 || have.indexOf('map') < 0) { var id = spans[i].getAttribute('data-course'); missing[id] = spans[i]; ids.push(id); }
+  }
+  function add(span, label, url) {
+    var a = document.createElement('a');
+    a.href = url; a.rel = 'nofollow noopener'; a.textContent = label;
+    var links = [].slice.call(span.querySelectorAll('a')), order = ['Website', 'Course map', 'Google Maps', 'Apple Maps'];
+    if (links.some(function (l) { return l.textContent === label; })) return;
+    var before = null;
+    for (var k = 0; k < links.length; k++) if (order.indexOf(links[k].textContent) > order.indexOf(label)) { before = links[k]; break; }
+    span.insertBefore(a, before);
+    span.insertBefore(document.createTextNode(' \\u00b7 '), before);
+  }
+  function load(chunk) {
+    var q = S.url + '/rest/v1/course_research?select=course_id,kind,url&status=eq.accepted&kind=in.(website,map)&course_id=in.(' + chunk.join(',') + ')';
+    return fetch(q, { headers: { apikey: S.key, Authorization: 'Bearer ' + S.key } }).then(function (r) { return r.ok ? r.json() : []; }).then(function (rows) {
+      rows.forEach(function (r) {
+        if (typeof r.url === 'string' && /^https:\\/\\/[^\\s]+$/.test(r.url) && missing[r.course_id]) add(missing[r.course_id], r.kind === 'map' ? 'Course map' : 'Website', r.url);
+      });
+    }).catch(function () {});
+  }
+  for (var j = 0; j < ids.length; j += 40) load(ids.slice(j, j + 40));
+})();
+</script>`;
 }
 
 /** One sentence of facts the list already holds: how many courses, in how many cities, and the leading city if there is one. */
@@ -283,7 +327,8 @@ function regionPage(region, config, allRegions = []) {
 <p>${esc(summary(region))} Pars and hole details are filled in as players confirm them in the app.</p>
 ${cta(config)}
 ${jump}${cities}
-${more}`;
+${more}
+${liveLinksScript(config)}`;
   return { path: `courses/${region.slug}.html`, html: shell({ title, description, canonical, body, depth: 1, jsonLd }), url: canonical };
 }
 
@@ -343,14 +388,16 @@ function coursePage(course, region, config) {
 ${provenance}
 <div style="overflow-x:auto"><table><tr><th>Hole</th>${header}</tr><tr><th>Par</th>${row}</tr></table></div>
 ${cta(config)}
-<p><a href="../${region.slug}.html">More disc golf courses in ${esc(region.name)}</a></p>`;
+<p><a href="../${region.slug}.html">More disc golf courses in ${esc(region.name)}</a></p>
+${liveLinksScript(config)}`;
   return { path: `courses/c/${course.pageSlug}.html`, html: shell({ title, description, canonical, body, depth: 2, jsonLd }), url: canonical };
 }
 
 /** Everything to write: the region pages, the index, a page per course with confirmed pars, the sitemap and robots.txt. */
 function buildCourseSite(courses, config) {
   const cfg = { siteUrl: config.siteUrl.endsWith('/') ? config.siteUrl : `${config.siteUrl}/`,
-    appStoreUrl: config.appStoreUrl || '', playStoreUrl: config.playStoreUrl || '' };
+    appStoreUrl: config.appStoreUrl || '', playStoreUrl: config.playStoreUrl || '',
+    supabaseUrl: config.supabaseUrl || '', supabaseKey: config.supabaseKey || '' };
   const regions = groupCourses(courses);
   const files = [indexPage(regions, cfg)];
   for (const region of regions) {

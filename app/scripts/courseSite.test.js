@@ -77,7 +77,7 @@ describe('buildCourseSite', () => {
   it('lists courses on the region page, linking only the ones with a page, and escapes names', () => {
     const page = file('courses/north-carolina.html');
     expect(page).toContain('<a href="c/maple-hill-11111111.html">Maple Hill</a>');
-    expect(page).toContain('<li>Oak Run &lt;script&gt; <span class="maps">');
+    expect(page).toContain('<li>Oak Run &lt;script&gt; <span class="maps" data-course="');
     expect(page).not.toContain('<script>Oak');
     expect(page).toContain('<link rel="canonical" href="https://example.test/Discores/courses/north-carolina.html">');
     expect(page).toContain('© OpenStreetMap contributors');
@@ -270,7 +270,7 @@ describe('researched course details', () => {
   it('a course with nothing researched is unchanged', () => {
     const site = build([c('1', 'Plain', 'Raleigh, NC')]);
     expect(site.coursePages).toBe(0);
-    expect(file(site, 'courses/north-carolina.html')).toContain('<li>Plain <span class="maps"><a href="https://www.google.com');
+    expect(file(site, 'courses/north-carolina.html')).toContain('<li>Plain <span class="maps" data-course="1" data-have=""><a href="https://www.google.com');
   });
 });
 
@@ -303,6 +303,32 @@ describe('loadResearch', () => {
     jest.spyOn(global, 'fetch').mockRejectedValue(new Error('offline'));
     expect((await loadResearch(settings)).size).toBe(0);
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('live links', () => {
+  const file = (site, p) => site.files.find((f) => f.path === p)?.content;
+  const courses = [c('1', 'Maple Hill', 'Raleigh, NC', { verifiedPars: [3, 4, 3] }), c('2', 'Oak Run', 'Raleigh, NC')];
+  const live = { ...config, supabaseUrl: 'https://project.example/', supabaseKey: 'public-anon-key' };
+
+  it('tags each list entry with its course and the links already built in', () => {
+    const site = buildCourseSite([{ ...c('7', 'Linked', 'Raleigh, NC'), research: { website: { url: 'https://a.example/' } } }], live);
+    expect(file(site, 'courses/north-carolina.html')).toContain('class="maps" data-course="7" data-have="website"');
+  });
+
+  it('adds a script that reads the public rows for courses missing a link, on region and course pages', () => {
+    const page = file(buildCourseSite(courses, live), 'courses/north-carolina.html');
+    expect(page).toContain('<script>\n(function () {');
+    expect(page).toContain('"url":"https://project.example"');
+    expect(page).toContain('/rest/v1/course_research?select=course_id,kind,url&status=eq.accepted&kind=in.(website,map)&course_id=in.(');
+    const withPars = buildCourseSite(courses, live);
+    expect(withPars.files.find((f) => f.path.startsWith('courses/c/')).content).toContain('<script>\n(function () {');
+  });
+
+  it('adds nothing without the database address and key, and keeps the script from closing early', () => {
+    expect(file(buildCourseSite(courses, config), 'courses/north-carolina.html')).not.toContain('course_research?select');
+    const tricky = buildCourseSite(courses, { ...live, supabaseKey: 'k</script><b>' });
+    expect(file(tricky, 'courses/north-carolina.html')).not.toContain('k</script>');
   });
 });
 

@@ -28,6 +28,11 @@ describe('the pin picker page', () => {
     expect(page).not.toContain('location.href = params.get');
   });
 
+  it('inside the app, asks the app for the location permission and waits for it to say go', () => {
+    expect(page).toContain("postMessage(JSON.stringify({ type: 'gps' }))");
+    expect(page).toContain('window.__gpsGo = startGps');
+  });
+
   it('wants the map zoomed in before a spot can be used', () => {
     expect(page).toContain('var MIN_ZOOM = 16');
     expect(page).toContain('Zoom in closer so the pin is on the first hole.');

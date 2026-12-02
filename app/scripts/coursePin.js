@@ -2,7 +2,8 @@
 // dragging a pin, or by typing and then adjusting. The app (and later the website) opens it to get a position for a course
 // a player adds. They are asked to put the pin on the first hole, which is where a player starts and the best single point
 // for a course. The page only works out a position; it sends nothing to Discores. It hands the result back by
-//   * window.ReactNativeWebView.postMessage(JSON) when shown inside the app, or
+//   * window.ReactNativeWebView.postMessage(JSON) when shown inside the app ({lat, lng} for a chosen spot; {type:'gps'} to ask
+//     the app for the phone's location permission, which the app answers by calling window.__gpsGo()), or
 //   * a redirect to the `return` address with lat and lng added, when opened in a browser (only `discores://` addresses are
 //     accepted, so the page cannot be used to send people elsewhere), or
 //   * nothing but the text shown on the page, when opened on its own.
@@ -86,12 +87,18 @@ function pinPage(config, shell) {
       });
     }).catch(function () { el('results').innerHTML = '<li class="note">The place search is not available right now. Tap the map to place the pin.</li>'; });
   }
-  el('gps').onclick = function () {
+  function startGps() {
     if (!navigator.geolocation) { el('where').textContent = 'This browser cannot share a location. Search or tap the map instead.'; return; }
     el('where').textContent = 'Finding your location...';
     navigator.geolocation.getCurrentPosition(function (p) {
       place(p.coords.latitude, p.coords.longitude, 18); accuracy = p.coords.accuracy; status();
     }, function () { el('where').textContent = 'Location was not shared. Search or tap the map instead.'; }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+  // In the app: ask the app to get the phone's location permission, and wait for it to call window.__gpsGo.
+  window.__gpsGo = startGps;
+  el('gps').onclick = function () {
+    if (window.ReactNativeWebView) { el('where').textContent = 'Asking for your location...'; window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'gps' })); return; }
+    startGps();
   };
   el('searchform').onsubmit = function (e) { e.preventDefault(); search(el('q').value); };
   var first = params.get('q'); if (first) { el('q').value = first; if (startLat == null) search(first); }

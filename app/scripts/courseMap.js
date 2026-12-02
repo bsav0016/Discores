@@ -62,7 +62,7 @@ function mapPage(config, shell, moreInfo = {}) {
 </div>
 <div class="mapfilters">Show only: <label><input type="checkbox" id="fs"> Website</label> <label><input type="checkbox" id="fm"> Course map</label> <label><input type="checkbox" id="fp"> Pars</label></div>
 <div id="map" role="application" aria-label="Map of disc golf courses"></div>
-<p id="count" class="count" aria-live="polite"></p>
+<p class="count"><span id="count" aria-live="polite"></span> <button id="clear" type="button" class="alt small" hidden>Clear radius</button></p>
 <div id="list"></div>
 <p><button id="more" type="button" class="alt" hidden>Show more</button></p>
 <p class="note">Map tiles and place search by OpenStreetMap contributors. The page contacts them, and the host of the map library, when it opens; none of them sets a cookie. Use my location asks your browser for permission and the position stays in your browser.</p>
@@ -126,12 +126,15 @@ function mapPage(config, shell, moreInfo = {}) {
     center = L.latLng(lat, lng); radiusMi = Number(el('r').value);
     if (ring) map.removeLayer(ring);
     ring = L.circle(center, { radius: radiusMi * 1609.34, color: '#125c36', weight: 2, fillOpacity: 0.05 }).addTo(map);
+    el('clear').hidden = false;
     busy = true; map.fitBounds(ring.getBounds()); setTimeout(function () { busy = false; list(true); }, 800);
     list(true);
   }
-  function freeMove() { if (busy) return; radiusMi = null; if (ring) { map.removeLayer(ring); ring = null; } list(true); }
+  // Zooming or dragging keeps the radius (the list stays the courses within it) until Clear radius or a new search.
+  function clearRadius() { radiusMi = null; if (ring) { map.removeLayer(ring); ring = null; } el('clear').hidden = true; list(true); }
   [fs, fm, fp].forEach(function (x) { x.onchange = draw; });
-  map.on('zoomend dragend', freeMove);
+  el('clear').onclick = clearRadius;
+  map.on('moveend', function () { if (radiusMi == null && !busy) list(true); });
   el('r').onchange = function () { if (center) setCenter(center.lat, center.lng); };
   el('more').onclick = function () { shown += 40; list(false); };
   el('go').onclick = function () {
@@ -184,6 +187,8 @@ const MAP_CSS = `
   .badge { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); margin-left:6px; }
   .badge.on { color:var(--brand); border-color:var(--brand); }
   .note { color:var(--muted); font-size:13px; }
+  button.small { padding:4px 10px; font-size:13px; margin-left:8px; border-radius:8px; cursor:pointer; background:transparent; }
+  @media (max-width:600px) { main { padding:12px 8px 48px; } article { padding:4px 12px 16px; border-radius:12px; } #map { height:380px; } }
 `;
 
 module.exports = { mapRows, mapPage, SRI };

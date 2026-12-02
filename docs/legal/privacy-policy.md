@@ -42,6 +42,8 @@ Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). Thi
 
 **Website visits.** The Discores website (not the app) counts how many people visit each page using GoatCounter, a visitor counter that sets no cookies and does not store your IP address. For each visit it keeps the page, the site the visit came from (for example a search engine), your browser, screen size and country, and we see only totals. Nothing from it is linked to an account.
 
+**The course map on the website.** The course map page (not the app) shows a map from OpenStreetMap. When you open it your browser contacts OpenStreetMap (for the map pictures, and for the place search if you use it) and cdnjs, which hosts the open-source map library, so those services see your IP address and browser details under their own policies; none of them sets a cookie through our page. If you choose "Use my location", your browser asks your permission and the position is used only in the page to find nearby courses; it is not sent to us.
+
 **Camera.** If you tap "Scan a friend's QR code", the app uses the camera to read the code. Nothing is recorded, saved or sent.
 
 **Guest mode.** If you use the app without an account, your rounds stay on your phone and nothing is sent to us. If you later create or sign in to an account, the app asks before it adds those rounds to it.

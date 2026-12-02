@@ -70,7 +70,7 @@ async function loadResearch(settings) {
 }
 
 async function loadCourses(settings) {
-  const courses = await fetchAll(settings, 'courses', 'select=id,name,area,location_approx&order=id');
+  const courses = await fetchAll(settings, 'courses', 'select=id,name,area,location_approx,exact_location&order=id');
   const layouts = await fetchAll(settings, 'course_layouts', 'select=id,course_id,verified,hole_count&order=id');
   const verified = layouts.filter((l) => l.verified === true);
   const holes = new Map();
@@ -91,7 +91,7 @@ async function loadCourses(settings) {
   }
   const research = await loadResearch(settings);
   return courses.map((c) => ({
-    id: c.id, name: c.name, area: c.area, location: parsePoint(c.location_approx),
+    id: c.id, name: c.name, area: c.area, location: parsePoint(c.location_approx), exact: parsePoint(c.exact_location),
     verifiedPars: parsByCourse.get(c.id) || null,
     research: research.get(c.id) || null,
   }));

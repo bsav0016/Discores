@@ -130,4 +130,35 @@ async function submitFindings({ settings, key, findings, fetchImpl }) {
   return { sent: send.length, dropped, results };
 }
 
-module.exports = { KINDS, MAX_ITEMS, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings };
+const HTTP = /^http:\/\/[^\s]+$/;
+
+/** True when the https address answers (any answer but a server error or a failed connection counts: some sites turn bots away with a 403). */
+async function httpsWorks(url, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  try {
+    const res = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
+    return res.status < 400 || [401, 403, 405, 429].includes(res.status);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Many small town and tourism sites are still written as http:// by search results. Upgrades a finding's link to https when the
+ * https address answers (otherwise it is left as it is, and then dropped by problemWith), and rewrites source_urls, which are
+ * only a record of the pages read, to https.
+ */
+async function upgradeLinks(findings, options) {
+  if (!Array.isArray(findings)) return findings;
+  return Promise.all(findings.map(async (item) => {
+    if (!item || typeof item !== 'object') return item;
+    const out = { ...item };
+    if (Array.isArray(out.source_urls)) out.source_urls = out.source_urls.map((u) => (typeof u === 'string' && HTTP.test(u) ? `https://${u.slice(7)}` : u));
+    if (typeof out.url === 'string' && HTTP.test(out.url)) {
+      const upgraded = `https://${out.url.slice(7)}`;
+      if (await httpsWorks(upgraded, options)) out.url = upgraded;
+    }
+    return out;
+  }));
+}
+
+module.exports = { upgradeLinks, httpsWorks, KINDS, MAX_ITEMS, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings };

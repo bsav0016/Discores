@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings } = require('./courseResearch');
+const { upgradeLinks, problemWith, checkFindings, extractFindings, readKey, publicSettings, nextCourses, submitFindings } = require('./courseResearch');
 
 const ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const ID2 = '1a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -129,5 +129,37 @@ describe('talking to the database', () => {
     const fetchImpl = jest.fn().mockResolvedValue(reply({ message: 'not allowed' }, false, 400));
     await expect(nextCourses({ settings, key: 'the-secret-key-1234567', fetchImpl })).rejects.toThrow('next_courses_to_research: HTTP 400');
     await expect(nextCourses({ settings, key: 'the-secret-key-1234567', fetchImpl })).rejects.not.toThrow('the-secret-key');
+  });
+});
+describe('upgradeLinks', () => {
+  const answers = (status) => jest.fn(async () => ({ status }));
+
+  it('upgrades an http link whose https address answers, and source_urls', async () => {
+    const fetchImpl = answers(200);
+    const [f] = await upgradeLinks([website({ url: 'http://town.example/disc-golf', source_urls: ['http://town.example/disc-golf'] })], { fetchImpl });
+    expect(f.url).toBe('https://town.example/disc-golf');
+    expect(f.source_urls).toEqual(['https://town.example/disc-golf']);
+    expect(fetchImpl).toHaveBeenCalledWith('https://town.example/disc-golf', expect.objectContaining({ redirect: 'follow' }));
+    expect(problemWith(f)).toBeNull();
+  });
+
+  it('counts a bot-blocking 403 as answering, but not a server error', async () => {
+    expect((await upgradeLinks([website({ url: 'http://a.example/' })], { fetchImpl: answers(403) }))[0].url).toBe('https://a.example/');
+    expect((await upgradeLinks([website({ url: 'http://a.example/' })], { fetchImpl: answers(404) }))[0].url).toBe('http://a.example/');
+    expect((await upgradeLinks([website({ url: 'http://a.example/' })], { fetchImpl: answers(503) }))[0].url).toBe('http://a.example/');
+  });
+
+  it('leaves the link as http when https cannot be reached, so it is dropped', async () => {
+    const fetchImpl = jest.fn(async () => { throw new Error('connect failed'); });
+    const [f] = await upgradeLinks([website({ url: 'http://nohttps.example/' })], { fetchImpl });
+    expect(f.url).toBe('http://nohttps.example/');
+    expect(problemWith(f)).toMatch(/https/);
+  });
+
+  it('leaves https links, pars and odd input alone without fetching', async () => {
+    const fetchImpl = jest.fn();
+    const input = [website(), pars(), null];
+    expect(await upgradeLinks(input, { fetchImpl })).toEqual(input);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

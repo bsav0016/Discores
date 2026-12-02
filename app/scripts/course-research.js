@@ -7,7 +7,7 @@
 // Needs the secret key in DISCORES_RESEARCH_KEY (or ~/.discores-research-key); it is only ever sent to the database and is
 // never printed. The project address and anon key are the public values the app ships with.
 const fs = require('node:fs');
-const { MAX_ITEMS, readKey, publicSettings, nextCourses, submitFindings, extractFindings } = require('./courseResearch');
+const { MAX_ITEMS, readKey, publicSettings, nextCourses, submitFindings, extractFindings, upgradeLinks } = require('./courseResearch');
 
 async function main(argv) {
   const [command, arg] = argv;
@@ -18,12 +18,12 @@ async function main(argv) {
     console.log(JSON.stringify(await nextCourses({ settings, key, n }), null, 2));
   } else if (command === 'submit') {
     if (!arg) throw new Error('Usage: submit findings.json');
-    const findings = JSON.parse(fs.readFileSync(arg, 'utf8'));
+    const findings = await upgradeLinks(JSON.parse(fs.readFileSync(arg, 'utf8')));
     const out = await submitFindings({ settings, key, findings });
     console.log(JSON.stringify(out, null, 2));
   } else if (command === 'submit-answer') {
     if (!arg) throw new Error('Usage: submit-answer answer.txt');
-    const findings = extractFindings(fs.readFileSync(arg, 'utf8'));
+    const findings = await upgradeLinks(extractFindings(fs.readFileSync(arg, 'utf8')));
     console.log(JSON.stringify(await submitFindings({ settings, key, findings }), null, 2));
   } else {
     throw new Error('Usage: course-research.js next [n] | submit findings.json | submit-answer answer.txt');

@@ -2,14 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { offerResearchedPars, type CourseResearch } from '@/domain/courseResearch';
 import { createRound, listFriends, listLayouts, upsertLayout, type FriendRow, type LayoutRow } from '@/db/local';
 import { COURSE_DATA_CREDIT } from '@/lib/attribution';
 import { useAuth } from '@/lib/auth';
 import { takePendingPick } from '@/lib/pendingPick';
 import { Badge, Button, Card, Chip, colors, Field, radius, s, SectionTitle } from '@/lib/ui';
 import { syncNow } from '@/sync';
-import { searchCourses } from '@/sync/courses';
+import { fetchCourseResearch, searchCourses } from '@/sync/courses';
 import { refreshFriends } from '@/sync/social';
 
 export default function NewRound() {
@@ -17,6 +18,7 @@ export default function NewRound() {
   const router = useRouter();
   const [cached, setCached] = useState<LayoutRow[] | null>(null);
   const [picked, setPicked] = useState<LayoutRow | null>(null);
+  const [research, setResearch] = useState<CourseResearch | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<LayoutRow[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -65,6 +67,23 @@ export default function NewRound() {
       clearTimeout(t);
     };
   }, [q]);
+
+  // What the research found for the picked course (website, map, listed pars); nothing when offline.
+  const pickedCourseId = picked?.course_id;
+  useEffect(() => {
+    setResearch(null);
+    if (!pickedCourseId) return;
+    let stale = false;
+    void fetchCourseResearch(pickedCourseId).then((r) => {
+      if (!stale) setResearch(r);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [pickedCourseId]);
+
+  const listedPars = picked ? offerResearchedPars(research, picked.verified) : null;
+  const usingListedPars = !!picked && !!listedPars && picked.pars.length === listedPars.length && picked.pars.every((p, i) => p === listedPars[i]);
 
   function pick(l: LayoutRow) {
     setPicked(l);
@@ -157,6 +176,37 @@ export default function NewRound() {
             </View>
           </Card>
         ))
+      )}
+
+      {picked && research && (
+        <Card>
+          <Text style={s.h2}>About {picked.course_name}</Text>
+          <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap' }}>
+            {research.website && (
+              <Pressable onPress={() => void Linking.openURL(research.website!)} accessibilityRole="link" hitSlop={8}>
+                <Text style={{ color: colors.brand, textDecorationLine: 'underline' }}>Website</Text>
+              </Pressable>
+            )}
+            {research.map && (
+              <Pressable onPress={() => void Linking.openURL(research.map!)} accessibilityRole="link" hitSlop={8}>
+                <Text style={{ color: colors.brand, textDecorationLine: 'underline' }}>Course map</Text>
+              </Pressable>
+            )}
+          </View>
+          {listedPars && (
+            <>
+              <Text style={s.muted}>
+                Pars as listed by {research.parsSources.join(', ') || 'a web page'}: {listedPars.join(' ')}. Not confirmed by players.
+              </Text>
+              {usingListedPars ? (
+                <Text style={s.muted}>These pars will be used for this round.</Text>
+              ) : (
+                <Button title="Use these pars" variant="soft"
+                  onPress={() => setPicked({ ...picked, pars: listedPars, hole_count: listedPars.length })} />
+              )}
+            </>
+          )}
+        </Card>
       )}
 
       {!guest && (

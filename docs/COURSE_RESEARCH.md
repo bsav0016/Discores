@@ -102,7 +102,7 @@ Before sending, the script also opens every website and map link; a link that gi
 
 ## Not covered
 
-Public exact coordinates, embedded maps (they would load Google into pages that say "no cookies") and per-course score summaries are separate decisions (see #96).
+Course positions: the exact position (`courses.exact_location`) of courses from OpenStreetMap and Overture is public (it is readable with the public key, since migration 0012), and is what a course map on the website would use. A course a player adds has no position unless they give one, and migration 0036 lets them choose: share the exact position (stored in `exact_location`, public) or keep it private (only a position rounded to about 1 km is stored, `exact_location` stays empty). Embedded Google maps stay out (they would load Google into pages that say "no cookies"); a course map would use OpenStreetMap tiles. Per-course score summaries are a separate decision (see #96).
 
 ## Where it shows
 

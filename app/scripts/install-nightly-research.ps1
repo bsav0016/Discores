@@ -1,6 +1,6 @@
 # Sets up (or removes) the nightly course research on this computer. See docs/COURSE_RESEARCH_LOCAL.md.
 #
-#   powershell -File install-nightly-research.ps1 [-At 02:30] [-Count 25]    install or update the task
+#   powershell -File install-nightly-research.ps1 [-At 03:00] [-Count 100]    install or update the task
 #   powershell -File install-nightly-research.ps1 -Remove                    remove the task
 #
 # It creates a Scheduled Task called "Discores course research" that runs for the current user, only while that user is
@@ -8,8 +8,8 @@
 # The task runs run-nightly-research.ps1 from a dedicated clone of the repository in %USERPROFILE%\discores-research\repo
 # (created on first install), updated from main at the start of every run.
 param(
-    [string]$At = '02:30',
-    [int]$Count = 25,
+    [string]$At = '03:00',
+    [int]$Count = 100,
     [switch]$Remove
 )
 

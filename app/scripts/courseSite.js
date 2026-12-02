@@ -190,6 +190,7 @@ function cta(config) {
 }
 
 const { mapRows, mapPage } = require('./courseMap');
+const { pinPage } = require('./coursePin');
 
 const COUNTRY_CODE = { 'US state': 'US', province: 'CA', state: 'AU' };
 
@@ -413,7 +414,10 @@ function buildCourseSite(courses, config) {
   const rows = mapRows(mapCourses);
   const mapFile = { path: 'courses/map.html', html: mapPage(cfg, shell), url: `${cfg.siteUrl}courses/map.html` };
   files.push(mapFile);
+  const pinFile = { path: 'courses/pin.html', html: pinPage(cfg, shell), url: `${cfg.siteUrl}courses/pin.html` };
+  // The pin picker is a tool the app opens, not a page to find in search: it is in neither the sitemap nor the index.
   const urls = [cfg.siteUrl, ...files.map((f) => f.url)];
+  files.push(pinFile);
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
     .map((u) => `<url><loc>${esc(u)}</loc></url>`).join('\n')}\n</urlset>\n`;
   const robots = `User-agent: *\nAllow: /\n\nSitemap: ${cfg.siteUrl}sitemap.xml\n`;

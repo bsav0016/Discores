@@ -69,7 +69,7 @@ describe('buildCourseSite', () => {
   it('writes the index, a page per region, a page only for confirmed pars, a sitemap and robots.txt', () => {
     expect(site.files.map((f) => f.path).sort()).toEqual([
       'courses/c/maple-hill-11111111.html', 'courses/finland.html', 'courses/index.html', 'courses/map-data.json', 'courses/map.html',
-      'courses/north-carolina.html', 'robots.txt', 'sitemap.xml',
+      'courses/north-carolina.html', 'courses/pin.html', 'robots.txt', 'sitemap.xml',
     ]);
     expect(site).toMatchObject({ regions: 2, courses: 3, coursePages: 1 });
   });

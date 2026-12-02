@@ -1,4 +1,5 @@
 import { upsertLayout, type LayoutRow } from '@/db/local';
+import { shapeResearch, type CourseResearch } from '@/domain/courseResearch';
 import { supabase } from '@/lib/supabase';
 
 export type CourseKind = 'name' | 'holes' | 'location' | 'duplicate' | 'other';
@@ -68,4 +69,11 @@ export async function similarCourses(name: string, area: string): Promise<Simila
   const { data, error } = await supabase.rpc('similar_courses', { p_name: name.trim(), p_area: area.trim() || null });
   if (error || !Array.isArray(data)) return [];
   return data.map((r: any) => ({ ...toLayout(r), similarity: Number(r.similarity) || 0 }));
+}
+
+/** What the course research found for a course (website, map, listed pars), or null when nothing or when offline. Public data. */
+export async function fetchCourseResearch(courseId: string): Promise<CourseResearch | null> {
+  const { data, error } = await supabase.from('course_research').select('kind,url,pars,source_urls').eq('course_id', courseId);
+  if (error) return null;
+  return shapeResearch(data);
 }

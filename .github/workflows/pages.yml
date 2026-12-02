@@ -8,7 +8,8 @@ name: Publish site
 # are added and as players confirm pars (a confirmed course gets its own page). If the course list cannot be read, or
 # looks wrong, the build fails and the previous site stays up.
 #
-# Runs when site/ or the page builder changes on main, every Monday, or by hand. It refuses to publish while any
+# Runs when site/ or the page builder changes on main, every day (after the nightly course research, which fills
+# course_research in the database), or by hand. It refuses to publish while any
 # [PLACEHOLDER] text is left in the pages.
 on:
   push:
@@ -19,7 +20,7 @@ on:
       - app/scripts/courseSite.js
       - app/scripts/analytics.js
   schedule:
-    - cron: '17 6 * * 1'
+    - cron: '17 8 * * *'
   workflow_dispatch:
 
 permissions:

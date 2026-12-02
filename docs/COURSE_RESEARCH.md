@@ -103,3 +103,8 @@ Before sending, the script also opens every website and map link; a link that gi
 ## Not covered
 
 Public exact coordinates, embedded maps (they would load Google into pages that say "no cookies") and per-course score summaries are separate decisions (see #96).
+
+## Where it shows
+
+- **Website:** the region pages and the pages for courses with listed pars are built from the accepted rows. The **Publish site** workflow runs every day at 08:17 UTC (after the nightly research) and by hand, so new findings appear within a day.
+- **App:** the new-round screen reads the accepted rows for the picked course straight from `course_research` (public read, no new database function): a Website link, a Course map link, and, for a course whose pars players have not confirmed, the listed pars with a **Use these pars** button (labelled as not confirmed by players). Nothing is cached, so the app always shows the latest rows; offline it shows nothing extra.

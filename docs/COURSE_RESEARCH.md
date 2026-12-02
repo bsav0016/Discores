@@ -98,6 +98,8 @@ The pages are rebuilt every Monday and whenever the site changes; run the **Publ
 
 Links written as `http://` are upgraded to `https://` by the script when the https address answers (many town and tourism sites); otherwise the finding is dropped.
 
+Before sending, the script also opens every website and map link; a link that gives a 404 or other error, or does not answer, is dropped with the reason in the log (a 403 is kept: sites turn scripts away, not people). It checks that the link loads, not what the page or image shows.
+
 ## Not covered
 
 Public exact coordinates, embedded maps (they would load Google into pages that say "no cookies") and per-course score summaries are separate decisions (see #96).

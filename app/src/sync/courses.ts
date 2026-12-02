@@ -1,4 +1,5 @@
 import { upsertLayout, type LayoutRow } from '@/db/local';
+import type { CoursePosition } from '@/domain/coursePosition';
 import { shapeResearch, type CourseResearch } from '@/domain/courseResearch';
 import { supabase } from '@/lib/supabase';
 
@@ -34,8 +35,15 @@ export async function searchCourses(q: string): Promise<SearchResult> {
 }
 
 /** Creates a course with one par per hole. Returns the cached layout, or an error message to show. */
-export async function addCourse(name: string, area: string, pars: number[]): Promise<LayoutRow | string> {
-  const { data, error } = await supabase.rpc('add_course', { p_name: name, p_area: area, p_pars: pars });
+export async function addCourse(
+  name: string, area: string, pars: number[], where?: { position: CoursePosition; exact: boolean } | null,
+): Promise<LayoutRow | string> {
+  // A position is optional. `exact` is the player's choice to show the exact spot on the public map; without it only a
+  // position rounded to about 1 km is kept (migration 0036).
+  const { data, error } = await supabase.rpc('add_course', {
+    p_name: name, p_area: area, p_pars: pars,
+    ...(where ? { p_lat: where.position.lat, p_lng: where.position.lng, p_exact: where.exact } : {}),
+  });
   if (error) return error.message;
   const row = Array.isArray(data) ? data[0] : data;
   const layout: LayoutRow = {

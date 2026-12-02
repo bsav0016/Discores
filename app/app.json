@@ -2,7 +2,7 @@
   "expo": {
     "name": "Discores",
     "slug": "discores",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "platforms": [
       "ios",
       "android"
@@ -16,6 +16,9 @@
       "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Discores uses your location only when you tap \"Use my location\" to place a course you are adding. It is not stored or sent unless you save the course with that spot."
       }
     },
     "android": {
@@ -26,7 +29,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.discores.app"
+      "package": "com.discores.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

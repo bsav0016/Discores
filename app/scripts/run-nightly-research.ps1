@@ -41,10 +41,22 @@ try {
     Get-ChildItem $logs -Filter '*.log' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } | Remove-Item -Force
 
     if ($Update) {
+        $before = (& git -C $repo rev-parse HEAD)
         & git -C $repo fetch --quiet origin main
         & git -C $repo merge --ff-only --quiet origin/main
         if ($LASTEXITCODE -ne 0) { throw 'Could not bring the repository up to date (git merge --ff-only failed).' }
+        $after = (& git -C $repo rev-parse HEAD)
         Write-Log 'Repository is up to date.'
+        # This script was already read from disk before the update, so a new version would only take effect tomorrow night.
+        # When the update changed anything, start the updated script now (without -Update, so it cannot loop) and stop here.
+        if ($before -ne $after) {
+            Write-Log 'The repository changed: running the updated script.'
+            $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Count', $Count, '-BatchSize', $BatchSize,
+                '-MaxBudgetUsd', $MaxBudgetUsd, '-WorkDir', $WorkDir)
+            if ($CoursesFile) { $again += @('-CoursesFile', $CoursesFile) }
+            & powershell.exe @again
+            exit $LASTEXITCODE
+        }
     }
 
     # 3. Claude is run with web tools only, a few courses at a time; the answers are read, checked and submitted (step 4).

@@ -401,6 +401,25 @@ describe('the filter on a region page', () => {
   });
 });
 
+describe('getting the app from a course page', () => {
+  const withStores = { ...config, appStoreUrl: 'https://apps.apple.com/us/app/discores/id6820334635', playStoreUrl: 'https://play.google.com/store/apps/details?id=com.discores.app' };
+  const site = buildCourseSite([c('11111111-aaaa-bbbb', 'Maple Hill', 'Raleigh, NC', { verifiedPars: [3, 4, 3] })], withStores);
+  const file = (p) => site.files.find((f) => f.path === p).content;
+
+  it('shows both stores as buttons, tagged for the course pages', () => {
+    const page = file('courses/c/maple-hill-11111111.html');
+    expect(page).toContain('<div class="getbtns"><a class="btn small" href="https://apps.apple.com/');
+    expect(page).toContain('ct=web-courses');
+    expect(page).toContain('>Google Play</a></div>');
+    expect(file('courses/north-carolina.html')).toContain('class="getbtns"');
+  });
+
+  it('asks iPhone Safari to offer the app, and to open this course in it', () => {
+    expect(file('courses/c/maple-hill-11111111.html')).toContain('<meta name="apple-itunes-app" content="app-id=6820334635, app-argument=discores://course/11111111-aaaa-bbbb">');
+    expect(file('courses/north-carolina.html')).toContain('<meta name="apple-itunes-app" content="app-id=6820334635">');
+  });
+});
+
 describe('loadResearch', () => {
   const settings = { url: 'https://db.example', key: 'anon' };
   const answer = (rows, ok = true, status = 200) => ({ ok, status, json: async () => rows });

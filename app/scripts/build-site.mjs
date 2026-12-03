@@ -70,6 +70,8 @@ const HOME_CSS = `
   .app { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px 40px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:24px; padding:32px 36px; }
   .app h2 { font-size:28px; letter-spacing:-.5px; margin:0 0 8px; } .app ul { padding-left:20px; margin:0 0 20px; } .app li { margin:4px 0; }
   .app .buttons { display:flex; flex-wrap:wrap; gap:12px; }
+  .qr { display:flex; align-items:center; gap:14px; margin:18px 0 0; color:var(--muted); font-size:14px; max-width:26em; } .qr img { border-radius:10px; border:1px solid var(--line); background:#fff; flex:none; }
+  @media (max-width:760px), (hover:none) { .qr { display:none; } }
   .shots { display:flex; gap:12px; justify-content:center; } .shots img { width:min(190px,44%); height:auto; border-radius:18px; border:1px solid var(--line); display:block; }
   .shots img + img { margin-top:28px; }
   @media (max-width:760px) { .hero, .app { grid-template-columns:1fr; padding:24px 18px; border-radius:18px; } .hero .phone { display:none; } }
@@ -84,7 +86,7 @@ function page(options) {
     .split(`"${PLAY_STORE}"`).join(`"${growthLinks.tagStoreLink(PLAY_STORE, campaign).replace(/&/g, '&amp;')}"`);
 }
 
-function pageHtml({ file, title, body, description = DEFAULT_DESCRIPTION, wide = false, jsonLd = null, fullTitle = null, css = '', script = '' }) {
+function pageHtml({ file, title, body, description = DEFAULT_DESCRIPTION, wide = false, jsonLd = null, fullTitle = null, css = '', script = '', head = '' }) {
   const heading = fullTitle || `${title} | Discores`;
   const url = `${SITE}${file === 'index.html' ? '' : file}`;
   return `<!doctype html>
@@ -104,7 +106,7 @@ function pageHtml({ file, title, body, description = DEFAULT_DESCRIPTION, wide =
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${esc(`${SITE}img/og.png`)}">
 <meta name="twitter:card" content="summary_large_image">
-${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}<style>${chrome.CSS}${css}</style>
+${head ? `${head}\n` : ''}${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}<style>${chrome.CSS}${css}</style>
 </head>
 <body>
 <main${wide ? ' class="wide"' : ''}>
@@ -192,6 +194,7 @@ ${countryLinks}
 <li>Free, no ads, no tracking. Score as a guest with no account.</li>
 </ul>
 <div class="buttons"><a class="btn" href="${APP_STORE}">Get it on the App Store</a><a class="btn" href="${PLAY_STORE}">Get it on Google Play</a></div>
+<p class="qr"><img src="img/get-qr.svg" alt="QR code that opens the Discores download page on a phone" width="104" height="104" loading="lazy"><span><strong>On a computer?</strong> Point your phone's camera at this code to get the app for your phone.</span></p>
 </div>
 <div class="shots"><img src="img/scoring.png" alt="Scoring a round: tap to set each player's strokes on the hole" width="190" height="422" loading="lazy"><img src="img/stats.png" alt="Stats: birdies, pars and bogeys, and the average on every hole" width="190" height="422" loading="lazy"></div>
 </section>`;
@@ -230,3 +233,26 @@ writeFileSync(root('site/index.html'), page({
   ],
 }));
 console.log('site/ written:', ['index.html', ...docs.map((d) => d[0])].join(', '));
+
+// /get.html: one address for flyers, bios and the QR code. A phone goes straight to its own store; anything else sees both buttons.
+// The buttons carry the web-get campaign, and the script reads the store addresses from them, so the tagging stays in one place.
+const getBody = `<h1>Get Discores</h1>
+<p>A free disc golf scorecard that works with no signal. No ads, no tracking.</p>
+<p class="buttons"><a class="btn" id="get-ios" href="${APP_STORE}">Get it on the App Store</a> <a class="btn" id="get-android" href="${PLAY_STORE}">Get it on Google Play</a></p>
+<p id="get-note"></p>
+<p><a href="index.html">See what Discores does</a> or <a href="courses/index.html">find a course</a>.</p>`;
+const getScript = `
+<script>
+(function () {
+  var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/i.test(ua), android = /Android/i.test(ua);
+  var go = document.getElementById(ios ? 'get-ios' : android ? 'get-android' : '');
+  if (!go) return;
+  document.getElementById('get-note').textContent = 'Taking you to the store. If nothing happens, use the button above.';
+  setTimeout(function () { location.replace(go.href); }, 400);
+})();
+</script>`;
+writeFileSync(root('site/get.html'), page({
+  file: 'get.html', title: 'Get the app', description: 'Download Discores, the free disc golf scorecard, for iPhone or Android.',
+  body: getBody, script: getScript, head: '<meta name="robots" content="noindex">',
+}));
+console.log('site/get.html written');

@@ -88,8 +88,8 @@ declare u uuid := pg_temp.make_user('sug_f'); lid uuid := pg_temp.make_layout();
 begin
   perform pg_temp.as_user(u);
   perform pg_temp.assert(pg_temp.fails(format('select suggest_layout(%L, %L)', lid, '{}')), 'no holes refused');
-  perform pg_temp.assert(pg_temp.fails(format('select suggest_layout(%L, %L)', lid, '{3,1}')), 'par 1 refused');
-  perform pg_temp.assert(pg_temp.fails(format('select suggest_layout(%L, %L)', lid, '{3,7}')), 'par 7 refused');
+  perform pg_temp.assert(pg_temp.fails(format('select suggest_layout(%L, %L)', lid, '{3,0}')), 'par 0 refused');
+  perform pg_temp.assert(pg_temp.fails(format('select suggest_layout(%L, %L)', lid, '{3,16}')), 'par 16 refused');
   perform pg_temp.assert(pg_temp.fails(format('select suggest_layout(%L, %L)', lid, '{3,null}')), 'a missing par refused');
   perform pg_temp.assert(pg_temp.fails(format('select suggest_layout(%L, %L)', lid, (select array_agg(3) from generate_series(1, 37)))),
                          '37 holes refused');

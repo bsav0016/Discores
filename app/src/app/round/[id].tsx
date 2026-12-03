@@ -4,17 +4,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { getSeatStatus, myFriendCode, type SeatStatus } from '@/sync/social';
 import {
-  deleteRound, finishRound, getRound, isLayoutVerified, setLiveScore, setRoundPars, setScore, type RoundDetail,
+  deleteRound, finishRound, getRound, isLayoutVerified, markHoleChecked, setHolePar, setLiveScore, setRoundPars, setScore, type RoundDetail,
 } from '@/db/local';
 import { canEditSeat, isLiveRound, liveBanner } from '@/domain/liveRound';
 import { inviteMessage, roundShareMessage } from '@/domain/share';
 import { inviteLink } from '@/lib/invite';
 import { highestScoredHole } from '@/domain/pars';
+import { shouldAskPar } from '@/domain/parsCheck';
 import {
   clampStrokes, formatRelative, isComplete, relativeToPar, totalStrokes,
 } from '@/domain/scoring';
 import { useAuth } from '@/lib/auth';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
+import { ParCheck } from '@/lib/ParCheck';
 import { RoundParsEditor } from '@/lib/RoundParsEditor';
 import { Badge, Button, Card, colors, radius, s } from '@/lib/ui';
 
@@ -137,6 +139,18 @@ export default function RoundScreen() {
   // Only the person scoring a round in progress can change its holes and pars.
   const canEditPars = round.owner_id === ownerId && !round.shared && !finished;
 
+  // "Is par N right for this hole?": one hole at a time, never blocking. Yes and Change both count the hole as checked.
+  async function parYes() {
+    await markHoleChecked(round!.id, hole);
+    await reload();
+  }
+  async function parChange(par: number) {
+    const error = await setHolePar(round!.id, hole, par);
+    if (error) return;
+    await reload();
+    pushSoon();
+  }
+
   function confirmDelete() {
     const message = guest
       ? 'It will be removed from this phone.'
@@ -196,6 +210,10 @@ export default function RoundScreen() {
             <Text style={s.muted}>{banner.detail}</Text>
           </View>
         </View>
+      )}
+
+      {shouldAskPar({ canEdit: canEditPars, verified: layoutVerified, checked: round.pars_checked, hole }) && (
+        <ParCheck key={hole} hole={hole} par={par} onYes={parYes} onChange={parChange} />
       )}
 
       {canEditPars && (

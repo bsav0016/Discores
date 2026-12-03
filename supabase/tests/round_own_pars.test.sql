@@ -89,8 +89,8 @@ declare
 begin
   perform pg_temp.as_user(u);
   perform pg_temp.assert(pg_temp.rejects(gen_random_uuid(), lid, gen_random_uuid(), u, '[]'::jsonb), 'no holes refused');
-  perform pg_temp.assert(pg_temp.rejects(gen_random_uuid(), lid, gen_random_uuid(), u, '[1,3]'::jsonb), 'par 1 refused');
-  perform pg_temp.assert(pg_temp.rejects(gen_random_uuid(), lid, gen_random_uuid(), u, '[3,7]'::jsonb), 'par 7 refused');
+  perform pg_temp.assert(pg_temp.rejects(gen_random_uuid(), lid, gen_random_uuid(), u, '[0,3]'::jsonb), 'par 0 refused');
+  perform pg_temp.assert(pg_temp.rejects(gen_random_uuid(), lid, gen_random_uuid(), u, '[3,16]'::jsonb), 'par 16 refused');
   perform pg_temp.assert(pg_temp.rejects(gen_random_uuid(), lid, gen_random_uuid(), u,
                                          (select jsonb_agg(3) from generate_series(1, 37))), '37 holes refused');
   perform pg_temp.assert(pg_temp.rejects(gen_random_uuid(), lid, gen_random_uuid(), u, '[3,null]'::jsonb), 'a missing par refused');

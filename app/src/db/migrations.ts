@@ -105,6 +105,13 @@ export const MIGRATIONS: Migration[] = [
       await addColumnIfMissing(db, 'rounds', 'owner_name', 'TEXT');
     },
   },
+  {
+    version: 8,
+    name: 'holes whose pars the player checked',
+    // The holes the player confirmed ("is par 3 right?") during the round, a JSON list of hole numbers. When every hole
+    // has been checked, the round's pars count as the player's vote for the course. Local only: it is never synced.
+    up: (db) => addColumnIfMissing(db, 'rounds', 'pars_checked', "TEXT NOT NULL DEFAULT '[]'"),
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

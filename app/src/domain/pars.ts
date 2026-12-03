@@ -2,8 +2,10 @@
 
 export const MIN_HOLES = 1;
 export const MAX_HOLES = 36;
-export const MIN_PAR = 2;
-export const MAX_PAR = 6;
+// The buttons show the usual 2 to 6; a par typed in may be anything from MIN_PAR to MAX_PAR (migration 0037).
+export const USUAL_PARS = [2, 3, 4, 5, 6];
+export const MIN_PAR = 1;
+export const MAX_PAR = 15;
 export const DEFAULT_PAR = 3;
 
 /** The highest hole that has a score from any player (0 when nothing is scored). A round cannot shrink below it. */
@@ -34,3 +36,11 @@ export function withHoleCount(pars: number[], count: number): number[] {
 }
 
 export const samePars = (a: number[], b: number[]) => a.length === b.length && a.every((p, i) => p === b[i]);
+
+/** The par a player typed (digits only), or null when it is empty, not a whole number, or outside MIN_PAR to MAX_PAR. */
+export function parseTypedPar(text: string): number | null {
+  const t = text.trim();
+  if (!/^[0-9]{1,2}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= MIN_PAR && n <= MAX_PAR ? n : null;
+}

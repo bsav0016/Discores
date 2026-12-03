@@ -109,6 +109,12 @@ function pagePars(course) {
   return null;
 }
 
+/** A course gets its own page once there is something to show: pars (confirmed or listed), a website or a course map. */
+function hasPage(course) {
+  const r = course.research || {};
+  return !!(pagePars(course) || safeUrl(r.website && r.website.url) || safeUrl(r.map && r.map.url));
+}
+
 /** Groups courses by region, then by city, each list sorted. Duplicate name+area rows are dropped. */
 function groupCourses(courses) {
   const seen = new Set();
@@ -124,7 +130,7 @@ function groupCourses(courses) {
     const region = regions.get(r.slug);
     const city = r.city || 'Other';
     if (!region.cities.has(city)) region.cities.set(city, []);
-    region.cities.get(city).push({ ...c, name, pageSlug: pagePars(c) ? `${slug(name)}-${String(c.id).slice(0, 8)}` : null });
+    region.cities.get(city).push({ ...c, name, pageSlug: hasPage(c) ? `${slug(name)}-${String(c.id).slice(0, 8)}` : null });
     region.count++;
   }
   for (const region of regions.values()) {
@@ -155,7 +161,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <style>${chrome.CSS}
   ul { margin:4px 0; }
   .cta { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin:16px 0; }
-  table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:4px 10px; text-align:center; }
+  table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:4px 6px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; }
   .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }${wide ? '\n  main { max-width:1040px; }' : ''}${extraCss}
 </style>
 ${head ? `${head}\n` : ''}</head>
@@ -172,14 +178,14 @@ ${chrome.footer(up, esc(CREDIT))}
 `;
 }
 
-function cta(config) {
+function cta(config, courseName = '') {
   const links = [];
   // One campaign for every course page: a page per region would be hundreds of campaigns, and the console only needs to
   // know that the installs came from the course pages.
   if (config.appStoreUrl) links.push(`<a href="${esc(tagStoreLink(config.appStoreUrl, 'web-courses'))}">App Store</a>`);
   if (config.playStoreUrl) links.push(`<a href="${esc(tagStoreLink(config.playStoreUrl, 'web-courses'))}">Google Play</a>`);
   const where = links.length ? ` Get it on ${links.join(' or ')}.` : '';
-  return `<div class="cta"><strong>Keep score with Discores.</strong> Free, no ads, works offline, and friends can score the round together.${where}</div>`;
+  return `<div class="cta"><strong>${courseName ? `Playing ${esc(courseName)}? Keep` : 'Keep'} score with Discores.</strong> Free, no ads, works offline, and friends can score the round together.${where}</div>`;
 }
 
 const { mapRows, mapPage } = require('./courseMap');
@@ -361,30 +367,100 @@ ${group('Elsewhere', ['other'])}`;
   return { path: 'courses/index.html', html: shell({ title, description, canonical, body, depth: 1 }), url: canonical };
 }
 
-function coursePage(course, region, config) {
+/** Straight-line miles between two positions. */
+function milesBetween(a, b) {
+  const R = 3958.8, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+const exactPoint = (c) => (c.exact && Number.isFinite(c.exact.lat) && Number.isFinite(c.exact.lon) && Math.abs(c.exact.lat) <= 90 && Math.abs(c.exact.lon) <= 180 ? c.exact : null);
+
+/** The nearest courses (up to `limit`, within `maxMiles`) to the one at `from`, each with its page when it has one. */
+function nearestCourses(course, from, all, limit = 6, maxMiles = 60) {
+  const out = [];
+  for (const o of all) {
+    if (o === course || o.id === course.id) continue;
+    const p = exactPoint(o);
+    if (!p || Math.abs(p.lat - from.lat) > 1.2) continue;   // about 80 miles: a cheap cut before the exact distance
+    const miles = milesBetween(from, p);
+    if (miles <= maxMiles) out.push({ name: o.name, area: o.area, pageSlug: o.pageSlug, miles });
+  }
+  return out.sort((a, b) => a.miles - b.miles || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+/** Directions to the course's own public position (not the rounded one): Google Maps and Apple Maps. */
+function directionLinks(point) {
+  const at = `${point.lat},${point.lon}`;
+  return { google: `https://www.google.com/maps/dir/?api=1&destination=${at}`, apple: `https://maps.apple.com/?daddr=${at}` };
+}
+
+/** "Where this came from" for a found website or map: its own or its park's site, or a third-party page. */
+function foundNote(found) {
+  const host = hostOf(found.url);
+  return found.authoritative
+    ? `From the course's own, its park's or its club's page${host ? ` (${esc(host)})` : ''}.`
+    : `From ${host ? esc(host) : 'a web page'}, a page about the course rather than the course's own.`;
+}
+
+function coursePage(course, region, config, nearby = []) {
   const info = pagePars(course);
-  const pars = info.pars;
-  const total = pars.reduce((a, b) => a + b, 0);
   const place = course.area || region.name;
-  const hosts = info.sources.map(hostOf).filter(Boolean);
-  const title = `${course.name}, ${place} | Disc golf course pars | Discores`;
-  const description = info.confirmed
-    ? `${course.name} in ${place}: ${pars.length} holes, par ${total}. Hole-by-hole pars, confirmed by players. Keep score with Discores.`
-    : `${course.name} in ${place}: ${pars.length} holes, par ${total} as listed by ${hosts[0]}. Not yet confirmed by players. Keep score with Discores.`;
+  const research = course.research || {};
+  const website = safeUrl(research.website && research.website.url);
+  const courseMap = safeUrl(research.map && research.map.url);
+  const point = exactPoint(course);
+  const pars = info ? info.pars : null;
+  const total = pars ? pars.reduce((a, b) => a + b, 0) : 0;
+  const hosts = info ? info.sources.map(hostOf).filter(Boolean) : [];
+  const title = `${course.name}, ${place} | Disc golf course | Discores`;
+  const lead = pars
+    ? `${course.name} in ${place}: ${pars.length} holes, par ${total}${info.confirmed ? ', confirmed by players' : ` as listed by ${hosts[0]}. Not yet confirmed by players`}.`
+    : `${course.name} in ${place}: ${[website && 'website', courseMap && 'course map', point && 'directions'].filter(Boolean).join(', ')}.`;
+  const description = `${lead} Keep score with Discores.`;
   const canonical = `${config.siteUrl}courses/c/${course.pageSlug}.html`;
-  const header = pars.map((_, i) => `<th>${i + 1}</th>`).join('');
-  const row = pars.map((p) => `<td>${p}</td>`).join('');
-  const sourceLinks = info.sources.map((u) => `<a href="${esc(u)}" rel="nofollow noopener">${esc(hostOf(u) || u)}</a>`).join(', ');
-  const provenance = info.confirmed
+
+  const facts = [];
+  if (website) facts.push(`<li><strong>Website:</strong> <a href="${esc(website)}" rel="nofollow noopener">${esc(hostOf(website) || website)}</a>. ${foundNote({ ...research.website, url: website })} Found by an automatic search and not checked by hand.</li>`);
+  if (courseMap) facts.push(`<li><strong>Course map:</strong> <a href="${esc(courseMap)}" rel="nofollow noopener">${esc(hostOf(courseMap) || courseMap)}</a>. ${foundNote({ ...research.map, url: courseMap })} Found by an automatic search and not checked by hand.</li>`);
+  if (point) {
+    const d = directionLinks(point);
+    facts.push(`<li><strong>Location:</strong> <a href="../map.html?lat=${point.lat}&amp;lon=${point.lon}">see it on the course map</a> &middot; Directions: <a href="${esc(d.google)}" rel="nofollow noopener">Google Maps</a> &middot; <a href="${esc(d.apple)}" rel="nofollow noopener">Apple Maps</a>.</li>`);
+  }
+  const parsBlock = pars
+    ? `<h2>Pars</h2>
+${info.confirmed
     ? '<p>Pars confirmed by players in the Discores app.</p>'
-    : `<p>Pars as listed by ${sourceLinks}. These are <strong>not yet confirmed by players</strong>; pars are confirmed once players in the Discores app agree on them.</p>`;
-  const website = safeUrl(course.research && course.research.website && course.research.website.url);
-  const jsonLd = { '@context': 'https://schema.org', ...placeFor(course, region), ...(website ? { url: website } : {}) };
-  const body = `<h1>${esc(course.name)}</h1>
-<p>${esc(place)} · ${pars.length} holes · par ${total}${mapLinksHtml(course, region)}</p>
-${provenance}
-<div style="overflow-x:auto"><table><tr><th>Hole</th>${header}</tr><tr><th>Par</th>${row}</tr></table></div>
-${cta(config)}
+    : `<p>Pars as listed by ${info.sources.map((u) => `<a href="${esc(u)}" rel="nofollow noopener">${esc(hostOf(u) || u)}</a>`).join(', ')}. These are <strong>not yet confirmed by players</strong>; pars are confirmed once players in the Discores app agree on them.</p>`}
+<div style="overflow-x:auto"><table><tr><th>Hole</th>${pars.map((_, i) => `<th>${i + 1}</th>`).join('')}</tr><tr><th>Par</th>${pars.map((p) => `<td>${p}</td>`).join('')}</tr></table></div>`
+    : '';
+  const near = nearby.length
+    ? `<h2>Other courses nearby</h2>
+<ul>
+${nearby.map((n) => `<li>${n.pageSlug ? `<a href="${n.pageSlug}.html">${esc(n.name)}</a>` : esc(n.name)}${n.area ? ` <span class="maps">${esc(n.area)}</span>` : ''} <span class="maps">${n.miles < 10 ? n.miles.toFixed(1) : Math.round(n.miles)} miles away</span></li>`).join('\n')}
+</ul>`
+    : '';
+  const crumbs = `<p class="crumbs"><a href="../index.html">Courses</a> &rsaquo; <a href="../${region.slug}.html">${esc(region.name)}</a></p>`;
+  const jsonLd = [
+    { '@context': 'https://schema.org', ...placeFor(course, region), ...(website ? { url: website } : {}),
+      ...(point ? { geo: { '@type': 'GeoCoordinates', latitude: point.lat, longitude: point.lon } } : {}) },
+    {
+      '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Courses', item: `${config.siteUrl}courses/index.html` },
+        { '@type': 'ListItem', position: 2, name: region.name, item: `${config.siteUrl}courses/${region.slug}.html` },
+        { '@type': 'ListItem', position: 3, name: course.name, item: canonical },
+      ],
+    },
+  ];
+  const body = `${crumbs}
+<h1>${esc(course.name)}</h1>
+<p>${esc(place)}${pars ? ` · ${pars.length} holes · par ${total}` : ''}${mapLinksHtml(course, region)}</p>
+${facts.length ? `<h2>What we know</h2>\n<ul>\n${facts.join('\n')}\n</ul>` : ''}
+${parsBlock}
+${cta(config, course.name)}
+${near}
 <p><a href="../${region.slug}.html">More disc golf courses in ${esc(region.name)}</a></p>
 ${liveLinksScript(config)}`;
   return { path: `courses/c/${course.pageSlug}.html`, html: shell({ title, description, canonical, body, depth: 2, jsonLd }), url: canonical };
@@ -396,11 +472,16 @@ function buildCourseSite(courses, config) {
     appStoreUrl: config.appStoreUrl || '', playStoreUrl: config.playStoreUrl || '',
     supabaseUrl: config.supabaseUrl || '', supabaseKey: config.supabaseKey || '' };
   const regions = groupCourses(courses);
+  const everyListed = regions.flatMap((r) => [...r.cities.values()].flat());
   const files = [indexPage(regions, cfg)];
   for (const region of regions) {
     files.push(regionPage(region, cfg, regions));
     for (const list of region.cities.values()) {
-      for (const c of list) if (c.pageSlug) files.push(coursePage(c, region, cfg));
+      for (const c of list) {
+        if (!c.pageSlug) continue;
+        const at = exactPoint(c);
+        files.push(coursePage(c, region, cfg, at ? nearestCourses(c, at, everyListed) : []));
+      }
     }
   }
   // The course map page and its data (every course with a public exact position, once per name and area).
@@ -442,4 +523,4 @@ function buildCourseSite(courses, config) {
   };
 }
 
-module.exports = { US_STATES, COUNTRIES, slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars };
+module.exports = { hasPage, nearestCourses, milesBetween, US_STATES, COUNTRIES, slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars };

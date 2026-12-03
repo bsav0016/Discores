@@ -7,7 +7,7 @@ const { moreFrom } = require('./moreApps');
 const CSS = `
   :root { --bg:#f3f5ef; --card:#fff; --ink:#14201a; --muted:#5f6c63; --brand:#125c36; --brand-ink:#fff; --soft:#e3efe7; --line:#dfe4da; --hero:#dcebe1; --accent:#c8742b; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0f1712; --card:#16211a; --ink:#e8efe9; --muted:#9fb0a3; --brand:#6fcf97; --brand-ink:#0f1712; --soft:#1d2e23; --line:#26352b; --hero:#15271c; --accent:#e29a5a; } }
-  * { box-sizing:border-box; }
+  * { box-sizing:border-box; } [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   main { max-width:720px; margin:0 auto; padding:8px 16px 64px; } main.wide { max-width:1040px; }
   article { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:8px 24px 24px; }

@@ -162,7 +162,11 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
   ul { margin:4px 0; }
   .cta { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin:16px 0; }
   table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:4px 6px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; }
-  .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }${wide ? '\n  main { max-width:1040px; }' : ''}${extraCss}
+  .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }
+  .jump a { margin-right:14px; white-space:nowrap; line-height:1.9; }
+  .filters { position:sticky; top:0; z-index:2; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:16px 0; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+  .filters input[type=search] { flex:1 1 240px; min-width:0; padding:10px 12px; border:1.5px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:inherit; }
+  .filters .checks { color:var(--muted); font-size:14px; } .filters .checks label { margin-right:10px; white-space:nowrap; } .filters p { flex:1 0 100%; margin:0; font-size:14px; color:var(--muted); }${wide ? '\n  main { max-width:1040px; }' : ''}${extraCss}
 </style>
 ${head ? `${head}\n` : ''}</head>
 <body>
@@ -252,6 +256,7 @@ function liveLinksScript(config) {
     if (links.some(function (l) { return l.textContent === label; })) return;
     var before = null;
     for (var k = 0; k < links.length; k++) if (order.indexOf(links[k].textContent) > order.indexOf(label)) { before = links[k]; break; }
+    span.setAttribute('data-have', ((span.getAttribute('data-have') || '') + ' ' + (label === 'Website' ? 'website' : 'map')).replace(/^ +/, ''));
     span.insertBefore(a, before);
     span.insertBefore(document.createTextNode(' \\u00b7 '), before);
   }
@@ -263,7 +268,9 @@ function liveLinksScript(config) {
       });
     }).catch(function () {});
   }
-  for (var j = 0; j < ids.length; j += 40) load(ids.slice(j, j + 40));
+  var pending = [];
+  for (var j = 0; j < ids.length; j += 40) pending.push(load(ids.slice(j, j + 40)));
+  Promise.all(pending).then(function () { if (window.dcRefilter) window.dcRefilter(); });
 })();
 </script>`;
 }
@@ -291,20 +298,74 @@ function placeFor(course, region) {
   return { '@type': 'Place', name: course.name, address };
 }
 
+/**
+ * The filter for a region page: the search box matches a course's name or city, the checkboxes keep only courses with a website, a
+ * course map or pars. Cities with nothing left are hidden along with their jump link, and the count says how many are shown.
+ * The page lists every course without it. The live-links script calls window.dcRefilter after it adds a link, so a course found
+ * since the build still passes the Website and Course map filters.
+ */
+function filterScript() {
+  return `<script>
+(function () {
+  var el = function (id) { return document.getElementById(id); };
+  var box = el('filters'), q = el('rq'), w = el('rw'), m = el('rm'), p = el('rp'), out = el('rcount');
+  if (!box || !q) return;
+  var items = [].slice.call(document.querySelectorAll('li[data-n]'));
+  var cities = [].slice.call(document.querySelectorAll('.city'));
+  var total = items.length;
+  function have(li) { var s = li.querySelector('.maps'); return ((s && s.getAttribute('data-have')) || '').split(' '); }
+  function apply() {
+    var t = q.value.replace(/^\s+|\s+$/g, '').toLowerCase(), shown = 0;
+    items.forEach(function (li) {
+      var h = have(li);
+      var ok = (!t || li.getAttribute('data-n').indexOf(t) >= 0) && (!w.checked || h.indexOf('website') >= 0) &&
+        (!m.checked || h.indexOf('map') >= 0) && (!p.checked || li.hasAttribute('data-pars'));
+      li.hidden = !ok;
+      if (ok) shown++;
+    });
+    cities.forEach(function (c) {
+      var any = !!c.querySelector('li:not([hidden])');
+      c.hidden = !any;
+      var link = document.querySelector('a[data-for="' + c.getAttribute('data-city') + '"]');
+      if (link) link.hidden = !any;
+    });
+    out.textContent = (t || w.checked || m.checked || p.checked) ? shown + ' of ' + total + ' courses shown' : total + ' courses';
+  }
+  window.dcRefilter = apply;
+  [q, w, m, p].forEach(function (x) { x.addEventListener(x === q ? 'input' : 'change', apply); });
+  box.hidden = false;
+  apply();
+})();
+</script>`;
+}
+
 function regionPage(region, config, allRegions = []) {
   const title = `Disc golf courses in ${region.name} | Discores`;
   const description = `${region.count} disc golf course${region.count === 1 ? '' : 's'} in ${region.name}. Find a course and keep score with Discores, free with no ads.`;
   const canonical = `${config.siteUrl}courses/${region.slug}.html`;
   const entries = [...region.cities.entries()];
   const cities = entries.map(([city, list]) => {
-    const items = list.map((c) => (c.pageSlug
-      ? `<li><a href="c/${c.pageSlug}.html">${esc(c.name)}</a>${mapLinksHtml(c, region)}</li>`
-      : `<li>${esc(c.name)}${mapLinksHtml(c, region)}</li>`)).join('\n');
-    return `<h2 id="${cityId(city)}">${esc(city)}</h2>\n<ul>\n${items}\n</ul>`;
+    // data-n is what the filter box matches (name and city); data-pars marks a course with a par list.
+    const items = list.map((c) => {
+      const attrs = ` data-n="${esc(`${c.name} ${city}`.toLowerCase())}"${pagePars(c) ? ' data-pars' : ''}`;
+      return c.pageSlug
+        ? `<li${attrs}><a href="c/${c.pageSlug}.html">${esc(c.name)}</a>${mapLinksHtml(c, region)}</li>`
+        : `<li${attrs}>${esc(c.name)}${mapLinksHtml(c, region)}</li>`;
+    }).join('\n');
+    return `<div class="city" data-city="${cityId(city)}">\n<h2 id="${cityId(city)}">${esc(city)}</h2>\n<ul>\n${items}\n</ul>\n</div>`;
   }).join('\n');
+  // A search box and Website / Course map / Pars filters for a place with enough courses to need them. Hidden until the script
+  // runs, so the page is complete without it.
+  const filters = region.count >= 8
+    ? `<div class="filters" id="filters" hidden>
+<input type="search" id="rq" placeholder="Search ${region.count} courses in ${esc(region.name)}" aria-label="Search courses in ${esc(region.name)} by name or city">
+<span class="checks">Show only: <label><input type="checkbox" id="rw"> Website</label> <label><input type="checkbox" id="rm"> Course map</label> <label><input type="checkbox" id="rp"> Pars</label></span>
+<p id="rcount" aria-live="polite"></p>
+</div>`
+    : '';
   // A long page is easier to use with a way to jump to a city.
   const jump = entries.length >= 4
-    ? `<p>Jump to: ${entries.map(([city]) => `<a href="#${cityId(city)}">${esc(city)}</a>`).join(' &middot; ')}</p>\n`
+    ? `<p class="jump">Jump to: ${entries.map(([city]) => `<a href="#${cityId(city)}" data-for="${cityId(city)}">${esc(city)}</a>`).join(' ')}</p>\n`
     : '';
   const elsewhere = allRegions.filter((r) => r.slug !== region.slug && r.kind !== 'other').slice(0, 8);
   const more = elsewhere.length
@@ -329,8 +390,10 @@ function regionPage(region, config, allRegions = []) {
   const body = `<h1>Disc golf courses in ${esc(region.name)}</h1>
 <p>${esc(summary(region))} Pars and hole details are filled in as players confirm them in the app.</p>
 ${cta(config)}
+${filters}
 ${jump}${cities}
 ${more}
+${region.count >= 8 ? filterScript() : ''}
 ${liveLinksScript(config)}`;
   return { path: `courses/${region.slug}.html`, html: shell({ title, description, canonical, body, depth: 1, jsonLd }), url: canonical };
 }

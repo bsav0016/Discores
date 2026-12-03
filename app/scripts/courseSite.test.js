@@ -77,7 +77,7 @@ describe('buildCourseSite', () => {
   it('lists courses on the region page, linking only the ones with a page, and escapes names', () => {
     const page = file('courses/north-carolina.html');
     expect(page).toContain('<a href="c/maple-hill-11111111.html">Maple Hill</a>');
-    expect(page).toContain('<li>Oak Run &lt;script&gt; <span class="maps" data-course="');
+    expect(page).toContain('<li data-n="oak run &lt;script&gt; raleigh">Oak Run &lt;script&gt; <span class="maps" data-course="');
     expect(page).not.toContain('<script>Oak');
     expect(page).toContain('<link rel="canonical" href="https://example.test/Discores/courses/north-carolina.html">');
     expect(page).toContain('© OpenStreetMap contributors');
@@ -160,7 +160,7 @@ describe('region page content', () => {
 
   it('adds a jump list for a place with four or more cities, with matching ids, and not for a small one', () => {
     const ky = page('courses/kentucky.html');
-    expect(ky).toContain('Jump to: <a href="#city-bowling-green">Bowling Green</a>');
+    expect(ky).toContain('Jump to: <a href="#city-bowling-green" data-for="city-bowling-green">Bowling Green</a>');
     expect(ky).toContain('<h2 id="city-louisville">Louisville</h2>');
     for (const [, id] of ky.matchAll(/href="#(city-[^"]+)"/g)) expect(ky).toContain(`id="${id}"`);
     expect(page('courses/texas.html')).not.toContain('Jump to:');
@@ -300,7 +300,7 @@ describe('researched course details', () => {
   it('a course with nothing researched is unchanged', () => {
     const site = build([c('1', 'Plain', 'Raleigh, NC')]);
     expect(site.coursePages).toBe(0);
-    expect(file(site, 'courses/north-carolina.html')).toContain('<li>Plain <span class="maps" data-course="1" data-have=""><a href="https://www.google.com');
+    expect(file(site, 'courses/north-carolina.html')).toContain('<li data-n="plain raleigh">Plain <span class="maps" data-course="1" data-have=""><a href="https://www.google.com');
   });
 });
 
@@ -365,6 +365,39 @@ describe('course pages for courses with data', () => {
     const near = nearestCourses(list[0], here, list, 1);
     expect(near).toHaveLength(1);
     expect(near[0].name).toBe('Plain Park');
+  });
+});
+
+describe('the filter on a region page', () => {
+  const many = Array.from({ length: 9 }, (_, i) => c(String(i + 1), 'Course ' + (i + 1), i < 5 ? 'Austin, TX' : 'Dallas, TX', i === 0 ? { verifiedPars: [3, 3, 3] } : {}));
+  const page = (list, p = 'courses/texas.html') => buildCourseSite(list, config).files.find((f) => f.path === p).content;
+
+  it('adds a search box and the three filters to a place with eight or more courses, hidden until the script runs', () => {
+    const html = page(many);
+    expect(html).toContain('<div class="filters" id="filters" hidden>');
+    expect(html).toContain('placeholder="Search 9 courses in Texas"');
+    for (const id of ['rq', 'rw', 'rm', 'rp']) expect(html).toContain('id="' + id + '"');
+    expect(html).toContain('window.dcRefilter = apply');
+  });
+
+  it('marks each course with what the box matches and whether it has pars, and wraps each city', () => {
+    const html = page(many);
+    expect(html).toContain('<li data-n="course 1 austin" data-pars>');
+    expect(html).toContain('<li data-n="course 2 austin">');
+    expect(html).toContain('<div class="city" data-city="city-austin">');
+    expect(html).toContain('<h2 id="city-austin">Austin</h2>');
+  });
+
+  it('leaves a small place without the filter, and keeps every course in the page for search engines', () => {
+    expect(page(many.slice(0, 3))).not.toContain('id="filters"');
+    const html = page(many);
+    for (let i = 1; i <= 9; i++) expect(html).toContain('Course ' + i);
+  });
+
+  it('lets the live links refresh the filter after they add a link', () => {
+    const live = buildCourseSite(many, { ...config, supabaseUrl: 'https://db.example', supabaseKey: 'anon' }).files.find((f) => f.path === 'courses/texas.html').content;
+    expect(live).toContain('window.dcRefilter');
+    expect(live).toContain("span.setAttribute('data-have'");
   });
 });
 

@@ -36,7 +36,7 @@ const COUNTRIES = {
   HU: 'Hungary', SK: 'Slovakia', SI: 'Slovenia', RO: 'Romania', BG: 'Bulgaria', GR: 'Greece', IS: 'Iceland',
 };
 
-const { moreFrom } = require('./moreApps');
+const chrome = require('./siteChrome');
 
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -151,28 +151,21 @@ function shell({ title, description, canonical, body, depth, jsonLd, head = '', 
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="website">
-${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}<style>
-  :root { --bg:#f3f5ef; --card:#fff; --ink:#14201a; --muted:#667064; --brand:#125c36; --line:#dfe4da; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1712; --card:#16211a; --ink:#e8efe9; --muted:#9fb0a3; --brand:#6fcf97; --line:#26352b; } }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  main { max-width:720px; margin:0 auto; padding:24px 16px 64px; }
-  article { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:8px 24px 24px; }
-  h1 { font-size:28px; margin:24px 0 8px; } h2 { font-size:20px; margin:28px 0 4px; }
-  a { color:var(--brand); } ul { padding-left:22px; margin:4px 0; }
-  nav { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:16px; font-weight:600; }
+${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}<link rel="icon" href="${up}img/icon.png">
+<style>${chrome.CSS}
+  ul { margin:4px 0; }
   .cta { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin:16px 0; }
   table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:4px 10px; text-align:center; }
-  .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }
-  footer { color:var(--muted); font-size:13px; margin-top:24px; }${wide ? '\n  main { max-width:980px; }' : ''}${extraCss}
+  .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }${wide ? '\n  main { max-width:1040px; }' : ''}${extraCss}
 </style>
 ${head ? `${head}\n` : ''}</head>
 <body>
 <main>
-<nav><a href="${up}index.html">Discores</a><a href="${up}courses/index.html">Courses</a><a href="${up}courses/map.html">Map</a><a href="${up}privacy.html">Privacy Policy</a></nav>
+${chrome.header(up)}
 <article>
 ${body}
 </article>
-<footer>Discores is a free disc golf score tracker. ${esc(CREDIT)}<br>${moreFrom('discores')}</footer>
+${chrome.footer(up, esc(CREDIT))}
 </main>
 </body>
 </html>
@@ -354,7 +347,7 @@ function indexPage(regions, config) {
   const group = (label, kinds) => {
     const list = regions.filter((r) => kinds.includes(r.kind));
     if (!list.length) return '';
-    return `<h2>${label}</h2>\n<ul>\n${list.sort((a, b) => a.name.localeCompare(b.name)).map((r) =>
+    return `<h2 id="${slug(label)}">${label}</h2>\n<ul>\n${list.sort((a, b) => a.name.localeCompare(b.name)).map((r) =>
       `<li><a href="${r.slug}.html">${esc(r.name)}</a> (${r.count})</li>`).join('\n')}\n</ul>`;
   };
   const body = `<h1>Disc golf courses</h1>
@@ -421,16 +414,32 @@ function buildCourseSite(courses, config) {
   files.push(pinFile);
   // The page the owner's Instagram review email links to: a tool, so also in neither the sitemap nor the index.
   files.push({ path: 'courses/approve.html', html: approvePage(cfg, shell), url: `${cfg.siteUrl}courses/approve.html` });
+  // Live numbers for the home page (its script fills them in): totals, what the data holds, and the count per place.
+  const everyCourse = mapCourses;
+  const has = (c, kind) => !!(safeUrl(c.research && c.research[kind] && c.research[kind].url));
+  const countries = new Set(regions.map((r) => (r.kind === 'country' ? r.slug : COUNTRY_CODE[r.kind] || null)).filter(Boolean));
+  const stats = {
+    courses: everyCourse.length, countries: countries.size,
+    website: everyCourse.filter((c) => has(c, 'website')).length, map: everyCourse.filter((c) => has(c, 'map')).length,
+    pars: everyCourse.filter((c) => !!pagePars(c)).length,
+    places: {
+      ...Object.fromEntries(regions.map((r) => [r.slug, r.count])),
+      // Canada and Australia are listed by province and state; the home page also links to the country.
+      canada: regions.filter((r) => r.kind === 'province').reduce((n, r) => n + r.count, 0) || undefined,
+      australia: regions.filter((r) => r.kind === 'state').reduce((n, r) => n + r.count, 0) || undefined,
+    },
+  };
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
     .map((u) => `<url><loc>${esc(u)}</loc></url>`).join('\n')}\n</urlset>\n`;
   const robots = `User-agent: *\nAllow: /\n\nSitemap: ${cfg.siteUrl}sitemap.xml\n`;
   return {
     files: [...files.map(({ path, html }) => ({ path, content: html })),
       { path: 'courses/map-data.json', content: JSON.stringify(rows) },
+      { path: 'courses/stats.json', content: JSON.stringify(stats) },
       { path: 'sitemap.xml', content: sitemap }, { path: 'robots.txt', content: robots }],
     regions: regions.length, courses: regions.reduce((n, r) => n + r.count, 0), mapped: rows.length,
     coursePages: files.filter((f) => f.path.startsWith('courses/c/')).length,
   };
 }
 
-module.exports = { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars };
+module.exports = { US_STATES, COUNTRIES, slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars };

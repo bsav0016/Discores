@@ -149,6 +149,14 @@ function mapPage(config, shell, moreInfo = {}) {
     if (!navigator.geolocation) { el('count').textContent = 'Your browser cannot share a location.'; return; }
     navigator.geolocation.getCurrentPosition(function (p) { setCenter(p.coords.latitude, p.coords.longitude); }, function () { el('count').textContent = 'Location was not shared.'; });
   };
+  // Links from the home page: ?q=place searches it, ?near=1 asks for the visitor's location, ?show=website|map|pars filters.
+  function applyParams() {
+    var p = new URLSearchParams(location.search), q = p.get('q'), show = p.get('show');
+    if (show === 'website') fs.checked = true; else if (show === 'map') fm.checked = true; else if (show === 'pars') fp.checked = true;
+    if (show) draw();
+    if (q) { el('q').value = q.slice(0, 120); el('go').click(); }
+    else if (p.get('near') === '1') el('here').click();
+  }
   // Findings made since the page was built: the accepted rows, read in pages of 1000.
   function overlay(from) {
     return fetch(S.url + '/rest/v1/course_research?select=course_id,kind,url,pars&status=eq.accepted&order=id', { headers: { apikey: S.key, Authorization: 'Bearer ' + S.key, Range: from + '-' + (from + 999) } })
@@ -164,6 +172,7 @@ function mapPage(config, shell, moreInfo = {}) {
   fetch('map-data.json').then(function (r) { return r.json(); }).then(function (rows) {
     DATA = rows; rows.forEach(function (d) { byId[d[0]] = d; });
     draw();
+    applyParams();
     if (S.url && S.key) overlay(0).then(draw).catch(function () {});
   }).catch(function () { el('count').textContent = 'The course list could not be loaded.'; });
 })();

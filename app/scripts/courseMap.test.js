@@ -68,4 +68,12 @@ describe('the map in the built site', () => {
     expect(file('sitemap.xml')).toContain('<loc>https://example.test/Discores/courses/map.html</loc>');
     expect(file('courses/index.html')).toContain('<a href="../courses/map.html">Map</a>');
   });
+
+  it('reads a place, the visitor location or a filter from the address, so the home page can open it', () => {
+    const page = file('courses/map.html');
+    expect(page).toContain("p.get('q')");
+    expect(page).toContain("p.get('near') === '1'");
+    expect(page).toContain("show === 'website'");
+    expect(page).toContain('q.slice(0, 120)');
+  });
 });

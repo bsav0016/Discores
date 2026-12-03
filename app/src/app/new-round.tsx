@@ -213,6 +213,12 @@ export default function NewRound() {
         <Button title={searching && q ? `Add "${q}"` : 'Add a course'} variant="soft"
           onPress={() => router.push(searching && q ? { pathname: '/add-course', params: { name: q } } : '/add-course')} />
       )}
+      {picked && (
+        <Pressable onPress={() => router.push({ pathname: '/course/[id]', params: { id: picked.course_id } })}
+          accessibilityRole="link" style={{ alignSelf: 'center', padding: 8 }}>
+          <Text style={{ color: colors.brand, textDecorationLine: 'underline' }}>Course details</Text>
+        </Pressable>
+      )}
       {picked && !guest && (
         <Pressable onPress={() => router.push({ pathname: '/report-course', params: { id: picked.course_id, name: picked.course_name } })}
           style={{ alignSelf: 'center', padding: 8 }}>

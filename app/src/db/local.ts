@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { parsError, samePars } from '@/domain/pars';
+import { allChecked, parseChecked, withChecked, withHolePar } from '@/domain/parsCheck';
 import { holesScored, relativeToPar, totalStrokes, type ScoreMap } from '@/domain/scoring';
 import type { StatRound } from '@/domain/stats';
 import type { LiveAction, LiveLocalRound } from '@/sync/live';
@@ -65,6 +66,8 @@ export type RoundRow = {
   course_name: string;
   hole_count: number;
   pars: number[];
+  /** The holes whose par the player confirmed or set while playing (local only). */
+  pars_checked: number[];
   started_at: string;
   finished_at: string | null;
   dirty: boolean;
@@ -221,14 +224,51 @@ export async function setRoundPars(roundId: string, pars: number[]): Promise<str
   return null;
 }
 
-/** The user's own finished rounds whose edited pars have not been suggested to the course yet, oldest first. */
+/**
+ * The player says hole `hole` has the par the round shows ("Yes, par 3 is right"). Remembered on this phone only: nothing
+ * about the round changes, so nothing is synced. Ignored for a finished round and for one shared with us.
+ */
+export async function markHoleChecked(roundId: string, hole: number): Promise<void> {
+  const db = await getDb();
+  const round = await db.getFirstAsync<any>('SELECT pars, pars_checked, shared, finished_at FROM rounds WHERE id = ?', roundId);
+  if (!round || round.shared || round.finished_at) return;
+  if (hole < 1 || hole > (JSON.parse(round.pars) as number[]).length) return;
+  await db.runAsync('UPDATE rounds SET pars_checked = ? WHERE id = ?', JSON.stringify(withChecked(parseChecked(round.pars_checked), hole)), roundId);
+}
+
+/**
+ * The player sets the par of one hole while playing it ("Change"). The hole counts as checked. Unlike setRoundPars this does
+ * not mark the pars as edited, so changing one hole is not a vote for the whole course until every hole has been checked.
+ * Returns an error message to show, or null.
+ */
+export async function setHolePar(roundId: string, hole: number, par: number): Promise<string | null> {
+  const db = await getDb();
+  const round = await db.getFirstAsync<any>('SELECT * FROM rounds WHERE id = ?', roundId);
+  if (!round) return 'This round no longer exists.';
+  if (round.shared || round.finished_at) return 'Only a round in progress can be changed.';
+  const pars = JSON.parse(round.pars) as number[];
+  const next = withHolePar(pars, hole, par);
+  if (!next) return 'That par is not valid.';
+  const checked = JSON.stringify(withChecked(parseChecked(round.pars_checked), hole));
+  if (samePars(pars, next)) {
+    await db.runAsync('UPDATE rounds SET pars_checked = ? WHERE id = ?', checked, roundId);
+    return null;
+  }
+  await db.runAsync('UPDATE rounds SET pars = ?, pars_checked = ?, dirty = 1, rev = rev + 1 WHERE id = ?', JSON.stringify(next), checked, roundId);
+  return null;
+}
+
+/** The user's own finished rounds whose pars are a vote (edited, or every hole checked) and have not been suggested to the course yet, oldest first. */
 export async function listPendingSuggestions(ownerId: string) {
   const db = await getDb();
   const rows = await db.getAllAsync<any>(
-    `SELECT id, layout_id, pars, finished_at FROM rounds
-      WHERE owner_id = ? AND shared = 0 AND pending_delete = 0 AND finished_at IS NOT NULL AND pars_edited = 1
+    `SELECT id, layout_id, pars, pars_edited, pars_checked, finished_at FROM rounds
+      WHERE owner_id = ? AND shared = 0 AND pending_delete = 0 AND finished_at IS NOT NULL
+        AND (pars_edited = 1 OR pars_checked <> '[]')
       ORDER BY finished_at`, ownerId);
-  return rows.map((r) => ({
+  // An edit is a vote. Checks are a vote only once every hole was checked: with some holes unchecked the pars are partly
+  // placeholders, and two players leaving the same placeholders would otherwise "agree" on pars nobody looked at.
+  return rows.filter((r) => r.pars_edited === 1 || allChecked(parseChecked(r.pars_checked), (JSON.parse(r.pars) as number[]).length)).map((r) => ({
     roundId: r.id as string, layoutId: r.layout_id as string, pars: JSON.parse(r.pars) as number[],
     finishedAt: r.finished_at as string,
   }));
@@ -237,7 +277,7 @@ export async function listPendingSuggestions(ownerId: string) {
 /** Stops a round's pars from being suggested again. Local only: it does not touch the revision or the sync flag. */
 export async function clearSuggestion(roundId: string) {
   const db = await getDb();
-  await db.runAsync('UPDATE rounds SET pars_edited = 0 WHERE id = ?', roundId);
+  await db.runAsync("UPDATE rounds SET pars_edited = 0, pars_checked = '[]' WHERE id = ?", roundId);
 }
 
 /** Whether the cached course layout for a round has confirmed pars (false when the layout is not cached). */
@@ -287,7 +327,7 @@ export async function finishPendingDelete(roundId: string) {
 function toRound(r: any): RoundRow {
   const { sync_error_kind, sync_error_message, sync_error_at, ...rest } = r;
   return {
-    ...rest, pars: JSON.parse(r.pars), dirty: !!r.dirty, shared: !!r.shared, live: !!r.live,
+    ...rest, pars: JSON.parse(r.pars), pars_checked: parseChecked(r.pars_checked), dirty: !!r.dirty, shared: !!r.shared, live: !!r.live,
     sync_error: sync_error_kind
       ? { kind: sync_error_kind, message: sync_error_message ?? '', at: sync_error_at ?? '' }
       : null,

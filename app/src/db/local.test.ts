@@ -1,6 +1,6 @@
 import {
   GUEST_ID, createRound, deleteRound, finishPendingDelete, listDirtyRoundIds, listPendingDeleteIds, listRounds,
-  listStatRounds, recordSyncFailure, markSynced, listLayouts, upsertLayout, replaceLayouts, setRoundPars, getSyncSource, isLayoutVerified, listPendingSuggestions, clearSuggestion, replaceSharedRounds, applyRestore, listRestoreState, setScore, wipeLocalData, finishRound, getRound,
+  listStatRounds, recordSyncFailure, markSynced, listLayouts, upsertLayout, replaceLayouts, setRoundPars, markHoleChecked, setHolePar, getSyncSource, isLayoutVerified, listPendingSuggestions, clearSuggestion, replaceSharedRounds, applyRestore, listRestoreState, setScore, wipeLocalData, finishRound, getRound,
   applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
 } from './local';
 import { planLive, type LiveRemoteRound } from '@/sync/live';
@@ -245,6 +245,67 @@ describe('setRoundPars', () => {
     await setRoundPars(id, [4, 3]);
     await finishRound(id, '2026-10-04T11:00:00Z');
     expect((await listStatRounds('me'))[0].pars).toEqual([4, 3]);
+  });
+});
+
+describe('checking pars while playing', () => {
+  async function openRound(id = 'k1') {
+    await createRound({
+      id, ownerId: 'me', layout, startedAt: '2026-10-04T10:00:00Z',
+      players: [{ id: `${id}-p0`, userId: 'me', guestName: null, name: 'You' }],
+    });
+    return id;
+  }
+  const source = async (id: string) => (await getSyncSource(id)).round;
+
+  it('remembers a checked hole on this phone only: nothing is queued to sync', async () => {
+    const id = await openRound();
+    const before = await source(id);
+    await markHoleChecked(id, 1);
+    await markHoleChecked(id, 1);
+    expect((await getRound(id))?.pars_checked).toEqual([1]);
+    const after = await source(id);
+    expect([after.rev, after.dirty, after.pars_edited]).toEqual([before.rev, before.dirty, 0]);
+  });
+
+  it('changing one hole sets its par, counts it as checked, and is not yet a vote for the course', async () => {
+    const id = await openRound();
+    expect(await setHolePar(id, 2, 5)).toBeNull();
+    expect(await getRound(id)).toMatchObject({ pars: [3, 5], pars_checked: [2], dirty: true });
+    expect((await source(id)).pars_edited).toBe(0);
+    await finishRound(id, '2026-10-04T11:00:00Z');
+    expect(await listPendingSuggestions('me')).toEqual([]);
+  });
+
+  it('refuses a bad hole or par, a finished round and a missing round', async () => {
+    const id = await openRound();
+    expect(await setHolePar(id, 3, 4)).toMatch(/not valid/);
+    expect(await setHolePar(id, 1, 7)).toMatch(/not valid/);
+    expect(await setHolePar('nope', 1, 4)).toMatch(/no longer exists/);
+    await finishRound(id, '2026-10-04T11:00:00Z');
+    expect(await setHolePar(id, 1, 4)).toMatch(/in progress/);
+    await markHoleChecked(id, 1);
+    expect((await getRound(id))?.pars_checked).toEqual([]);
+  });
+
+  it('is a vote for the course only once every hole was checked, and only after the round is finished', async () => {
+    const id = await openRound();
+    await markHoleChecked(id, 1);                 // yes, par 3 is right
+    await finishRound(id, '2026-10-04T11:00:00Z');
+    expect(await listPendingSuggestions('me')).toEqual([]);   // hole 2 was never checked: placeholders
+
+    const id2 = await openRound('k2');
+    await markHoleChecked(id2, 1);
+    await setHolePar(id2, 2, 4);                   // hole 2 changed to par 4
+    expect(await listPendingSuggestions('me')).toEqual([]);   // still in progress
+    await finishRound(id2, '2026-10-05T11:00:00Z');
+    const pending = await listPendingSuggestions('me');
+    expect(pending.map((p) => p.roundId)).toEqual(['k2']);
+    expect(pending[0]).toMatchObject({ layoutId: 'L1', pars: [3, 4] });
+
+    await clearSuggestion('k2');
+    expect(await listPendingSuggestions('me')).toEqual([]);
+    expect((await getRound('k2'))?.pars_checked).toEqual([]);
   });
 });
 

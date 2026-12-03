@@ -69,7 +69,7 @@ describe('buildCourseSite', () => {
   it('writes the index, a page per region, a page only for confirmed pars, a sitemap and robots.txt', () => {
     expect(site.files.map((f) => f.path).sort()).toEqual([
       'courses/approve.html', 'courses/c/maple-hill-11111111.html', 'courses/finland.html', 'courses/index.html', 'courses/map-data.json', 'courses/map.html',
-      'courses/north-carolina.html', 'courses/pin.html', 'robots.txt', 'sitemap.xml',
+      'courses/north-carolina.html', 'courses/pin.html', 'courses/stats.json', 'robots.txt', 'sitemap.xml',
     ]);
     expect(site).toMatchObject({ regions: 2, courses: 3, coursePages: 1 });
   });
@@ -103,6 +103,36 @@ describe('buildCourseSite', () => {
     const withLinks = buildCourseSite(courses, { ...config, appStoreUrl: 'https://apps.apple.com/app/id1' });
     expect(withLinks.files.find((f) => f.path === 'courses/index.html').content).toContain('https://apps.apple.com/app/id1');
     expect(withLinks.files.find((f) => f.path === 'courses/index.html').content).toContain('ct=web-courses');
+  });
+});
+
+describe('home page numbers and shared header', () => {
+  const courses = [
+    c('11111111-aaaa', 'Maple Hill', 'Raleigh, NC', { verifiedPars: [3, 4, 3] }),
+    c('33333333-cccc', 'Kuusi', 'Espoo, FI', { research: { website: { url: 'https://kuusi.example/' }, map: { url: 'https://kuusi.example/map.pdf' } } }),
+    c('44444444-dddd', 'Lakeside', 'Banff, AB'),
+  ];
+  const site = buildCourseSite(courses, config);
+  const file = (p) => site.files.find((f) => f.path === p)?.content;
+
+  it('writes stats.json with the totals, what the data holds and the count per place', () => {
+    const stats = JSON.parse(file('courses/stats.json'));
+    expect(stats).toMatchObject({ courses: 3, countries: 3, website: 1, map: 1, pars: 1 });
+    expect(stats.places).toMatchObject({ 'north-carolina': 1, finland: 1, alberta: 1, canada: 1 });
+    expect(stats.places.australia).toBeUndefined();
+  });
+
+  it('gives every course page the same header and footer, with the home page as the way back', () => {
+    const region = file('courses/finland.html');
+    expect(region).toContain('<a class="brand" href="../index.html">');
+    expect(region).toContain('<a href="../courses/map.html">Map</a>');
+    expect(region).toContain('<a class="btn small" href="../index.html#app">Get the app</a>');
+    expect(region).toContain('<footer class="site-footer">');
+    expect(file('courses/c/maple-hill-11111111.html')).toContain('<a class="brand" href="../../index.html">');
+  });
+
+  it('gives each group on the index an id the home page can link to', () => {
+    expect(file('courses/index.html')).toContain('<h2 id="canada">Canada</h2>');
   });
 });
 

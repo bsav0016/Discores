@@ -217,10 +217,16 @@ describe('setRoundPars', () => {
   it('refuses bad pars and leaves the round alone', async () => {
     const id = await openRound();
     expect(await setRoundPars(id, [])).toMatch(/1 to 36 holes/);
-    expect(await setRoundPars(id, [3, 7])).toMatch(/between 2 and 6/);
-    expect(await setRoundPars(id, [3, 1])).toMatch(/between 2 and 6/);
+    expect(await setRoundPars(id, [3, 16])).toMatch(/between 1 and 15/);
+    expect(await setRoundPars(id, [3, 0])).toMatch(/between 1 and 15/);
     expect((await getRound(id))?.pars).toEqual([3, 3]);
     expect((await source(id)).pars_edited).toBe(0);
+  });
+
+  it('takes any par from 1 to 15', async () => {
+    const id = await openRound();
+    expect(await setRoundPars(id, [1, 15])).toBeNull();
+    expect((await getRound(id))?.pars).toEqual([1, 15]);
   });
 
   it('does nothing when the pars are the same', async () => {
@@ -280,7 +286,8 @@ describe('checking pars while playing', () => {
   it('refuses a bad hole or par, a finished round and a missing round', async () => {
     const id = await openRound();
     expect(await setHolePar(id, 3, 4)).toMatch(/not valid/);
-    expect(await setHolePar(id, 1, 7)).toMatch(/not valid/);
+    expect(await setHolePar(id, 1, 16)).toMatch(/not valid/);
+    expect(await setHolePar(id, 1, 0)).toMatch(/not valid/);
     expect(await setHolePar('nope', 1, 4)).toMatch(/no longer exists/);
     await finishRound(id, '2026-10-04T11:00:00Z');
     expect(await setHolePar(id, 1, 4)).toMatch(/in progress/);

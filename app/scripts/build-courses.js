@@ -84,8 +84,8 @@ async function loadCourses(settings) {
   const parsByCourse = new Map();
   for (const l of verified) {
     const pars = holes.get(l.id);
-    // Only a full, real set of pars (2 to 6) counts; anything else stays a plain list entry.
-    if (pars && pars.length === l.hole_count && pars.every((p) => Number.isInteger(p) && p >= 2 && p <= 6)) {
+    // Only a full, real set of pars (1 to 15, see migration 0037) counts; anything else stays a plain list entry.
+    if (pars && pars.length === l.hole_count && pars.every((p) => Number.isInteger(p) && p >= 1 && p <= 15)) {
       if (!parsByCourse.has(l.course_id)) parsByCourse.set(l.course_id, pars);
     }
   }

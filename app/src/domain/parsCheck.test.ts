@@ -36,11 +36,13 @@ describe('withHolePar', () => {
     expect(withHolePar([3, 3, 3], 2, 4)).toEqual([3, 4, 3]);
   });
 
-  it('refuses a hole that is not there or a par outside 2 to 6', () => {
+  it('takes 1 to 15 and refuses a hole that is not there or a par outside that', () => {
+    expect(withHolePar([3, 3], 1, 1)).toEqual([1, 3]);
+    expect(withHolePar([3, 3], 2, 15)).toEqual([3, 15]);
     expect(withHolePar([3, 3], 0, 4)).toBeNull();
     expect(withHolePar([3, 3], 3, 4)).toBeNull();
-    expect(withHolePar([3, 3], 1, 7)).toBeNull();
-    expect(withHolePar([3, 3], 1, 1)).toBeNull();
+    expect(withHolePar([3, 3], 1, 16)).toBeNull();
+    expect(withHolePar([3, 3], 1, 0)).toBeNull();
     expect(withHolePar([3, 3], 1, 3.5)).toBeNull();
   });
 });

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { USUAL_PARS } from '@/domain/pars';
+import { ParInput } from '@/lib/ParInput';
 import { colors, radius, s } from '@/lib/ui';
 
-const PARS = [2, 3, 4, 5, 6];
+const PARS = USUAL_PARS;
 
 /**
  * One quiet line on the hole screen for a course whose pars players have not confirmed: "Is par 3 right for this hole?".
@@ -35,12 +37,13 @@ export function ParCheck({ hole, par, onYes, onChange }: {
             <Pressable key={v} onPress={() => { setChanging(false); onChange(v); }} accessibilityRole="button"
               accessibilityLabel={`Set hole ${hole} to par ${v}`}
               style={{
-                width: 44, height: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
+                width: 38, height: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
                 backgroundColor: v === par ? colors.brand : colors.bg,
               }}>
               <Text style={{ color: v === par ? '#fff' : colors.ink, fontWeight: '700', fontSize: 16 }}>{v}</Text>
             </Pressable>
           ))}
+          <ParInput par={par} onChange={(v) => { setChanging(false); onChange(v); }} label={`Hole ${hole} par, type 1 to 15`} />
         </View>
       )}
     </View>

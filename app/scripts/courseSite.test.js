@@ -1,4 +1,4 @@
-const { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars } = require('./courseSite');
+const { slug, splitArea, regionFor, groupCourses, buildCourseSite, mapLinks, pagePars, hasPage, nearestCourses, milesBetween } = require('./courseSite');
 const { parsePoint, loadResearch } = require('./build-courses');
 
 const config = { siteUrl: 'https://example.test/Discores/', appStoreUrl: '', playStoreUrl: '' };
@@ -244,8 +244,8 @@ describe('researched course details', () => {
   it('puts a course website and course map before the map searches in the region list', () => {
     const page = file(build([course({ research: { website: found.website, map: found.map } })]), 'courses/north-carolina.html');
     expect(page).toContain('<a href="https://maple.example/" rel="nofollow noopener">Website</a> &middot; <a href="https://maple.example/map.pdf" rel="nofollow noopener">Course map</a> &middot; <a href="https://www.google.com');
-    // Website and map alone do not earn a course page: only pars do.
-    expect(build([course({ research: { website: found.website } })]).coursePages).toBe(0);
+    // A website alone is enough for a course page (see 'course pages for courses with data').
+    expect(build([course({ research: { website: found.website } })]).coursePages).toBe(1);
   });
 
   it('gives a course its own page when researched pars exist, saying where they came from and that players have not confirmed them', () => {
@@ -264,7 +264,7 @@ describe('researched course details', () => {
 
   it('describes the course page to search engines with its address and website', () => {
     const html = file(build([course()]), 'courses/c/maple-hill-11111111.html');
-    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])[0];
     expect(ld).toMatchObject({ '@type': 'Place', name: 'Maple Hill', url: 'https://maple.example/' });
     expect(ld.address).toMatchObject({ addressLocality: 'Raleigh', addressRegion: 'North Carolina', addressCountry: 'US' });
   });
@@ -301,6 +301,70 @@ describe('researched course details', () => {
     const site = build([c('1', 'Plain', 'Raleigh, NC')]);
     expect(site.coursePages).toBe(0);
     expect(file(site, 'courses/north-carolina.html')).toContain('<li>Plain <span class="maps" data-course="1" data-have=""><a href="https://www.google.com');
+  });
+});
+
+describe('course pages for courses with data', () => {
+  const site = (list) => buildCourseSite(list, config);
+  const file = (st, p) => st.files.find((f) => f.path === p)?.content;
+  const web = { website: { url: 'https://kuusi.example/', sources: ['https://kuusi.example/'], authoritative: true } };
+  const here = { lon: -78.6, lat: 35.8 };
+  const list = [
+    c('11111111-aaaa', 'Maple Hill', 'Raleigh, NC', { exact: here, research: web }),
+    c('22222222-bbbb', 'Oak Run', 'Raleigh, NC', { exact: { lon: -78.65, lat: 35.85 }, research: { map: { url: 'https://oak.example/map.pdf', sources: ['https://oak.example/'], authoritative: false } } }),
+    c('33333333-cccc', 'Plain Park', 'Raleigh, NC', { exact: { lon: -78.61, lat: 35.81 } }),
+    c('44444444-dddd', 'Far Away', 'Seattle, WA', { exact: { lon: -122.3, lat: 47.6 }, research: web }),
+  ];
+  const st = site(list);
+
+  it('gives a page to a course with a website, a map or pars, and none to one with only a position', () => {
+    expect(hasPage(list[0])).toBe(true);
+    expect(hasPage(list[1])).toBe(true);
+    expect(hasPage(list[2])).toBe(false);
+    expect(st.coursePages).toBe(3);
+    expect(file(st, 'courses/c/plain-park-33333333.html')).toBeUndefined();
+  });
+
+  it('says what is known, where it came from, and that nothing was checked by hand', () => {
+    const page = file(st, 'courses/c/maple-hill-11111111.html');
+    expect(page).toContain('<strong>Website:</strong> <a href="https://kuusi.example/" rel="nofollow noopener">kuusi.example</a>');
+    expect(page).toContain("From the course's own, its park's or its club's page (kuusi.example).");
+    expect(page).toContain('not checked by hand');
+    expect(page).not.toContain('<h2>Pars</h2>');
+    expect(file(st, 'courses/c/oak-run-22222222.html')).toContain('a page about the course rather than the course');
+  });
+
+  it('gives directions to the public position and a link to see it on the map', () => {
+    const page = file(st, 'courses/c/maple-hill-11111111.html');
+    expect(page).toContain('https://www.google.com/maps/dir/?api=1&amp;destination=35.8,-78.6');
+    expect(page).toContain('https://maps.apple.com/?daddr=35.8,-78.6');
+    expect(page).toContain('href="../map.html?lat=35.8&amp;lon=-78.6"');
+  });
+
+  it('lists nearby courses by distance, linking only those with a page, and leaves out far ones', () => {
+    const page = file(st, 'courses/c/maple-hill-11111111.html');
+    expect(page).toContain('<h2>Other courses nearby</h2>');
+    expect(page).toContain('<a href="oak-run-22222222.html">Oak Run</a>');
+    expect(page).toMatch(/<li>Plain Park /);
+    expect(page).not.toContain('Far Away');
+    expect(page.indexOf('Plain Park')).toBeLessThan(page.indexOf('Oak Run'));
+  });
+
+  it('has a breadcrumb, a Place with its position, and a course-specific app prompt', () => {
+    const page = file(st, 'courses/c/maple-hill-11111111.html');
+    const ld = JSON.parse(page.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])[0];
+    expect(ld.geo).toEqual({ '@type': 'GeoCoordinates', latitude: 35.8, longitude: -78.6 });
+    expect(page).toContain('"@type":"BreadcrumbList"');
+    expect(page).toContain('Playing Maple Hill? Keep score with Discores.');
+    expect(file(st, 'sitemap.xml')).toContain('courses/c/maple-hill-11111111.html');
+  });
+
+  it('measures distance and picks the nearest', () => {
+    expect(milesBetween(here, here)).toBe(0);
+    expect(Math.round(milesBetween({ lat: 0, lon: 0 }, { lat: 1, lon: 0 }))).toBe(69);
+    const near = nearestCourses(list[0], here, list, 1);
+    expect(near).toHaveLength(1);
+    expect(near[0].name).toBe('Plain Park');
   });
 });
 

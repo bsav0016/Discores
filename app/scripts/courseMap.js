@@ -149,11 +149,13 @@ function mapPage(config, shell, moreInfo = {}) {
     if (!navigator.geolocation) { el('count').textContent = 'Your browser cannot share a location.'; return; }
     navigator.geolocation.getCurrentPosition(function (p) { setCenter(p.coords.latitude, p.coords.longitude); }, function () { el('count').textContent = 'Location was not shared.'; });
   };
-  // Links from the home page: ?q=place searches it, ?near=1 asks for the visitor's location, ?show=website|map|pars filters.
+  // Links from the home page: ?lat=&lon= centres on a course, ?q=place searches it, ?near=1 asks for the visitor's location, ?show=website|map|pars filters.
   function applyParams() {
     var p = new URLSearchParams(location.search), q = p.get('q'), show = p.get('show');
     if (show === 'website') fs.checked = true; else if (show === 'map') fm.checked = true; else if (show === 'pars') fp.checked = true;
     if (show) draw();
+    var lat = parseFloat(p.get('lat')), lon = parseFloat(p.get('lon'));
+    if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { map.setView([lat, lon], 16); return; }
     if (q) { el('q').value = q.slice(0, 120); el('go').click(); }
     else if (p.get('near') === '1') el('here').click();
   }

@@ -62,6 +62,8 @@
   .app { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px 40px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:24px; padding:32px 36px; }
   .app h2 { font-size:28px; letter-spacing:-.5px; margin:0 0 8px; } .app ul { padding-left:20px; margin:0 0 20px; } .app li { margin:4px 0; }
   .app .buttons { display:flex; flex-wrap:wrap; gap:12px; }
+  .qr { display:flex; align-items:center; gap:14px; margin:18px 0 0; color:var(--muted); font-size:14px; max-width:26em; } .qr img { border-radius:10px; border:1px solid var(--line); background:#fff; flex:none; }
+  @media (max-width:760px), (hover:none) { .qr { display:none; } }
   .shots { display:flex; gap:12px; justify-content:center; } .shots img { width:min(190px,44%); height:auto; border-radius:18px; border:1px solid var(--line); display:block; }
   .shots img + img { margin-top:28px; }
   @media (max-width:760px) { .hero, .app { grid-template-columns:1fr; padding:24px 18px; border-radius:18px; } .hero .phone { display:none; } }
@@ -186,6 +188,7 @@
 <li>Free, no ads, no tracking. Score as a guest with no account.</li>
 </ul>
 <div class="buttons"><a class="btn" href="https://apps.apple.com/us/app/discores-disc-golf-scorecard/id6820334635?pt=122126127&amp;ct=web-index&amp;mt=8">Get it on the App Store</a><a class="btn" href="https://play.google.com/store/apps/details?id=com.discores.app&amp;referrer=utm_source%3Dweb-index%26utm_medium%3Dorganic%26utm_campaign%3Dweb-index">Get it on Google Play</a></div>
+<p class="qr"><img src="img/get-qr.svg" alt="QR code that opens the Discores download page on a phone" width="104" height="104" loading="lazy"><span><strong>On a computer?</strong> Point your phone's camera at this code to get the app for your phone.</span></p>
 </div>
 <div class="shots"><img src="img/scoring.png" alt="Scoring a round: tap to set each player's strokes on the hole" width="190" height="422" loading="lazy"><img src="img/stats.png" alt="Stats: birdies, pars and bogeys, and the average on every hole" width="190" height="422" loading="lazy"></div>
 </section>

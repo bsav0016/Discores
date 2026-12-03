@@ -11,7 +11,10 @@ the privacy policy is unchanged.
 | Home page | `web-index` |
 | FAQ | `web-faq` |
 | Press kit | `web-press` |
+| Download page `get.html` (the QR code on the home page, and the address to put on flyers and in bios) | `web-get` |
 | Every course page (state, country, course) | `web-courses` |
+
+`get.html` sends an iPhone to the App Store and an Android phone to Google Play, and shows both buttons on a computer. Its QR code is `site/img/get-qr.svg`; if the site address changes, make a new one with `node scripts/make-qr.mjs <new address>` from the app folder and commit it.
 
 Course pages share one campaign on purpose: a campaign per region would be hundreds of names, and the question the
 console needs to answer is whether the course pages bring installs at all.

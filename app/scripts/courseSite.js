@@ -38,6 +38,7 @@ const COUNTRIES = {
 
 const chrome = require('./siteChrome');
 
+const APP_STORE_ID = '6820334635';
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** Lowercase ASCII with dashes, safe in a file name and a URL. */
@@ -144,7 +145,7 @@ const CREDIT =
   'Some course data © OpenStreetMap contributors (ODbL), Overture Maps Foundation (CDLA Permissive 2.0) and ' +
   'Foursquare Labs, Inc. (Apache 2.0). Copyright 2024 Foursquare Labs, Inc. All rights reserved.';
 
-function shell({ title, description, canonical, body, depth, jsonLd, head = '', wide = false, extraCss = '' }) {
+function shell({ title, description, canonical, body, depth, jsonLd, head = '', wide = false, extraCss = '', appArgument = '' }) {
   const up = '../'.repeat(depth);
   return `<!doctype html>
 <html lang="en">
@@ -154,12 +155,14 @@ function shell({ title, description, canonical, body, depth, jsonLd, head = '', 
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${esc(canonical)}">
+<meta name="apple-itunes-app" content="app-id=${APP_STORE_ID}${appArgument ? `, app-argument=${esc(appArgument)}` : ''}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:type" content="website">
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>\n` : ''}<link rel="icon" href="${up}img/icon.png">
 <style>${chrome.CSS}
   ul { margin:4px 0; }
+  .getbtns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .cta { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin:16px 0; }
   table { border-collapse:collapse; } th, td { border:1px solid var(--line); padding:4px 6px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; }
   .maps { font-size:14px; color:var(--muted); margin-left:6px; white-space:nowrap; }
@@ -186,9 +189,9 @@ function cta(config, courseName = '') {
   const links = [];
   // One campaign for every course page: a page per region would be hundreds of campaigns, and the console only needs to
   // know that the installs came from the course pages.
-  if (config.appStoreUrl) links.push(`<a href="${esc(tagStoreLink(config.appStoreUrl, 'web-courses'))}">App Store</a>`);
-  if (config.playStoreUrl) links.push(`<a href="${esc(tagStoreLink(config.playStoreUrl, 'web-courses'))}">Google Play</a>`);
-  const where = links.length ? ` Get it on ${links.join(' or ')}.` : '';
+  if (config.appStoreUrl) links.push(`<a class="btn small" href="${esc(tagStoreLink(config.appStoreUrl, 'web-courses'))}">App Store</a>`);
+  if (config.playStoreUrl) links.push(`<a class="btn small" href="${esc(tagStoreLink(config.playStoreUrl, 'web-courses'))}">Google Play</a>`);
+  const where = links.length ? `<div class="getbtns">${links.join(' ')}</div>` : '';
   return `<div class="cta"><strong>${courseName ? `Playing ${esc(courseName)}? Keep` : 'Keep'} score with Discores.</strong> Free, no ads, works offline, and friends can score the round together.${where}</div>`;
 }
 
@@ -526,7 +529,7 @@ ${cta(config, course.name)}
 ${near}
 <p><a href="../${region.slug}.html">More disc golf courses in ${esc(region.name)}</a></p>
 ${liveLinksScript(config)}`;
-  return { path: `courses/c/${course.pageSlug}.html`, html: shell({ title, description, canonical, body, depth: 2, jsonLd }), url: canonical };
+  return { path: `courses/c/${course.pageSlug}.html`, html: shell({ title, description, canonical, body, depth: 2, jsonLd, appArgument: `discores://course/${course.id}` }), url: canonical };
 }
 
 /** Everything to write: the region pages, the index, a page per course with confirmed pars, the sitemap and robots.txt. */

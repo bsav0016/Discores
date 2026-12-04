@@ -1,6 +1,6 @@
 import {
-  applyLive, clearSuggestion, finishPendingDelete, getLiveSeat, getRound, getSyncSource, GUEST_ID, isLayoutVerified,
-  listDirtyLiveRoundIds, listDirtyRoundIds, listLayouts, listLiveState, listPendingDeleteIds, listPendingSuggestions,
+  applyLive, clearSuggestion, finishPendingDelete, getLiveSeat, getRound, getShotsSource, getSyncSource, GUEST_ID, isLayoutVerified,
+  listDirtyLiveRoundIds, listShotsDirtyRoundIds, markShotsSynced, listDirtyRoundIds, listLayouts, listLiveState, listPendingDeleteIds, listPendingSuggestions,
   markSynced, recordSyncFailure, removeLayouts, upsertLayout,
 } from '@/db/local';
 import { supabase } from '@/lib/supabase';
@@ -8,6 +8,7 @@ import { report } from '@/lib/telemetry';
 import { suggestLayout } from './courses';
 import { syncDirtyRounds, type SyncResult } from './engine';
 import { planLive, syncLiveSeats, type LiveRemoteRound } from './live';
+import { pushShots, shotsPayload } from './shots';
 import { sendPendingSuggestions } from './suggestions';
 
 let suggesting: Promise<void> | null = null;
@@ -41,7 +42,26 @@ export async function syncNow(ownerId: string): Promise<SyncResult> {
   await syncLive(ownerId);
   const result = await pushRounds(ownerId);
   await suggestPendingPars(ownerId);
+  await pushMyShots(ownerId);
   return result;
+}
+
+/** Sends throw positions after the rounds they belong to are on the server. Best effort: never throws, never delays a sync. */
+async function pushMyShots(ownerId: string): Promise<void> {
+  if (ownerId === GUEST_ID) return;
+  try {
+    await pushShots({
+      listDirty: () => listShotsDirtyRoundIds(ownerId),
+      getSource: getShotsSource,
+      push: async (roundId, shots) => {
+        const { data, error } = await supabase.rpc('sync_shots', { p_round: roundId, p_shots: shotsPayload(shots) });
+        return { result: typeof data === 'string' ? data : null, error };
+      },
+      markSynced: markShotsSynced,
+    });
+  } catch (e) {
+    report('error', 'sync.shots', e);
+  }
 }
 
 let liveRunning: Promise<void> | null = null;

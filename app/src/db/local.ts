@@ -750,7 +750,7 @@ export async function wipeLocalData() {
 
 export async function setTrackShots(roundId: string, on: boolean): Promise<void> {
   const db = await getDb();
-  await db.runAsync('UPDATE rounds SET track_shots = ? WHERE id = ? AND shared = 0 AND live = 0', on ? 1 : 0, roundId);
+  await db.runAsync('UPDATE rounds SET track_shots = ?, shots_dirty = shots_dirty + 1 WHERE id = ? AND shared = 0 AND live = 0', on ? 1 : 0, roundId);
 }
 
 export async function listShots(roundId: string): Promise<Shot[]> {
@@ -771,6 +771,7 @@ export async function addShot(
     await db.runAsync(
       'INSERT INTO shots (round_id, hole_number, seq, kind, lat, lng, accuracy_m, taken_at) VALUES (?,?,?,?,?,?,?,?)',
       roundId, hole, (row?.n ?? 0) + 1, kind, position?.lat ?? null, position?.lng ?? null, position?.accuracy ?? null, now);
+    await db.runAsync('UPDATE rounds SET shots_dirty = shots_dirty + 1 WHERE id = ?', roundId);
   });
 }
 
@@ -781,4 +782,46 @@ export async function undoLastShot(roundId: string, hole: number): Promise<void>
     `DELETE FROM shots WHERE round_id = ? AND hole_number = ?
        AND seq = (SELECT MAX(seq) FROM shots WHERE round_id = ? AND hole_number = ?)`,
     roundId, hole, roundId, hole);
+  await db.runAsync('UPDATE rounds SET shots_dirty = shots_dirty + 1 WHERE id = ?', roundId);
+}
+
+/** Own rounds (not shared, not queued for delete) with throw changes the server has not been told about. */
+export async function listShotsDirtyRoundIds(ownerId: string): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string }>(
+    'SELECT id FROM rounds WHERE owner_id = ? AND shots_dirty > 0 AND pending_delete = 0 AND shared = 0 AND live = 0', ownerId);
+  return rows.map((r) => r.id);
+}
+
+/** The shots of a round and the change counter they were read at (for markShotsSynced). */
+export async function getShotsSource(roundId: string): Promise<{ shots: Shot[]; rev: number }> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ shots_dirty: number }>('SELECT shots_dirty FROM rounds WHERE id = ?', roundId);
+  return { shots: await listShots(roundId), rev: row?.shots_dirty ?? 0 };
+}
+
+/** Clears the waiting flag only if nothing changed since the shots were read. */
+export async function markShotsSynced(roundId: string, rev: number): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE rounds SET shots_dirty = 0 WHERE id = ? AND shots_dirty = ?', roundId, rev);
+}
+
+/**
+ * Puts shots restored from the account onto a round that has none here (a new phone, a reinstall). A round that already has
+ * shots, or changes waiting to be sent, is left alone: what is on this phone wins.
+ */
+export async function restoreShots(roundId: string, shots: Shot[]): Promise<void> {
+  if (shots.length === 0) return;
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    const round = await db.getFirstAsync<{ shots_dirty: number }>('SELECT shots_dirty FROM rounds WHERE id = ?', roundId);
+    const have = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM shots WHERE round_id = ?', roundId);
+    if (!round || round.shots_dirty > 0 || (have?.n ?? 0) > 0) return;
+    for (const x of shots) {
+      await db.runAsync(
+        'INSERT OR IGNORE INTO shots (round_id, hole_number, seq, kind, lat, lng, accuracy_m, taken_at) VALUES (?,?,?,?,?,?,?,?)',
+        roundId, x.hole, x.seq, x.kind, x.lat, x.lng, x.accuracy_m, x.taken_at);
+    }
+    await db.runAsync('UPDATE rounds SET track_shots = 1 WHERE id = ?', roundId);
+  });
 }

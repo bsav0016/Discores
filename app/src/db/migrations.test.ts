@@ -27,6 +27,7 @@ describe('migrate', () => {
     expect(columns(db, 'layouts')).toContain('verified');
     expect(columns(db, 'rounds')).toContain('pars_edited');
     expect(columns(db, 'rounds')).toContain('track_shots');
+    expect(columns(db, 'rounds')).toContain('shots_dirty');
     expect(columns(db, 'rounds')).toEqual(expect.arrayContaining(['sync_error_kind', 'sync_error_message', 'sync_error_at']));
   });
 

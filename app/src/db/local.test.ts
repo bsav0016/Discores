@@ -1,7 +1,7 @@
 import {
   GUEST_ID, createRound, deleteRound, finishPendingDelete, listDirtyRoundIds, listPendingDeleteIds, listRounds,
   listStatRounds, recordSyncFailure, markSynced, listLayouts, upsertLayout, replaceLayouts, setRoundPars, markHoleChecked, setHolePar, getSyncSource, isLayoutVerified, listPendingSuggestions, clearSuggestion, replaceSharedRounds, applyRestore, listRestoreState, setScore, wipeLocalData, finishRound, getRound,
-  addShot, listShots, setTrackShots, undoLastShot, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
+  addShot, listShots, setTrackShots, undoLastShot, listShotsDirtyRoundIds, getShotsSource, markShotsSynced, restoreShots, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
 } from './local';
 import { planLive, type LiveRemoteRound } from '@/sync/live';
 import { planRestore } from '@/sync/restore';
@@ -647,5 +647,56 @@ describe('throw tracking', () => {
     await db.runAsync('UPDATE rounds SET shared = 1 WHERE id = ?', 'r1');
     await setTrackShots('r1', true);
     expect((await getRound('r1'))?.track_shots).toBe(false);
+  });
+});
+
+describe('throw positions waiting to sync', () => {
+  const spot = { lat: 40, lng: -75, accuracy: 6 };
+
+  it('counts every change, and a push clears them only if nothing changed meanwhile', async () => {
+    await ownRound('r1');
+    expect(await listShotsDirtyRoundIds('me')).toEqual([]);
+    await addShot('r1', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    await addShot('r1', 1, 'holed', spot, '2026-10-04T10:02:00Z');
+    expect(await listShotsDirtyRoundIds('me')).toEqual(['r1']);
+    const read = await getShotsSource('r1');
+    expect(read.shots).toHaveLength(2);
+
+    await addShot('r1', 2, 'throw', spot, '2026-10-04T10:03:00Z'); // changed while the push was in flight
+    await markShotsSynced('r1', read.rev);
+    expect(await listShotsDirtyRoundIds('me')).toEqual(['r1']);
+
+    await markShotsSynced('r1', (await getShotsSource('r1')).rev);
+    expect(await listShotsDirtyRoundIds('me')).toEqual([]);
+  });
+
+  it('undo and turning tracking on also count as changes', async () => {
+    await ownRound('r1');
+    await setTrackShots('r1', true);
+    expect(await listShotsDirtyRoundIds('me')).toEqual(['r1']);
+    await markShotsSynced('r1', (await getShotsSource('r1')).rev);
+    await undoLastShot('r1', 1);
+    expect(await listShotsDirtyRoundIds('me')).toEqual(['r1']);
+  });
+
+  it('does not queue a round shared with us or one waiting to be deleted', async () => {
+    await ownRound('r1');
+    await addShot('r1', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    await deleteRound('r1');
+    expect(await listShotsDirtyRoundIds('me')).toEqual([]);
+  });
+
+  it('restores shots from the account onto a round that has none, and never over what is on the phone', async () => {
+    const remote = [{ hole: 1, seq: 1, kind: 'throw' as const, lat: 1, lng: 2, accuracy_m: 4, taken_at: '2026-10-04T10:01:00Z' }];
+    await ownRound('r1');
+    await restoreShots('r1', remote);
+    expect(await listShots('r1')).toHaveLength(1);
+    expect((await getRound('r1'))?.track_shots).toBe(true);
+    expect(await listShotsDirtyRoundIds('me')).toEqual([]);
+
+    await ownRound('r2');
+    await addShot('r2', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    await restoreShots('r2', [{ ...remote[0], seq: 5 }]);
+    expect((await listShots('r2')).map((x) => x.seq)).toEqual([1]);
   });
 });

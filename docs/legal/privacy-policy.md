@@ -4,7 +4,7 @@ the web pages match. HTML comments like this one are not shown to readers.
 -->
 # Privacy Policy
 
-Effective November 30, 2026
+Effective December 4, 2026
 
 Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). This policy explains what we collect, why, who can see it, and how to delete it. You can reach us at savidgeapps@gmail.com.
 
@@ -12,7 +12,7 @@ Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). Thi
 
 - We collect only what the app needs: an account, a name, your birth year, and your rounds and scores.
 - We do not show ads, sell your data, or track you across other apps or websites.
-- We do not use your location. Courses are found by searching their name.
+- We use your location only when you ask: to place a course you add, or if you turn on throw tracking in a round. Throw positions stay on your phone. Courses are found by searching their name.
 - If you change the holes or pars of a round, they can be suggested to the course. Suggestions are never shown with your name, and only take effect when another player agrees.
 - Notifications are optional. If you turn them on, we keep a token for your phone and send short messages that show a name and nothing else.
 - When something goes wrong in the app, a short error report may be sent to us. It contains no name, email, account identifier or scores.
@@ -45,6 +45,8 @@ Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). Thi
 **The course map on the website.** The course map page (not the app) shows a map from OpenStreetMap. When you open it your browser contacts OpenStreetMap (for the map pictures, and for the place search if you use it) and cdnjs, which hosts the open-source map library, so those services see your IP address and browser details under their own policies; none of them sets a cookie through our page. If you choose "Use my location", your browser asks your permission and the position is used only in the page to find nearby courses; it is not sent to us.
 
 **Adding a course and its position.** When you add a course you can place it on a map: search for it, tap the map or tap "Use my location". The place you type is sent to OpenStreetMap's place search, and the map comes from OpenStreetMap. If you use your location, your phone shares it with the map page only while you are placing the course, and it is not stored or sent to us. If you save the course with a position, we store that spot with the course. You choose whether it is shown exactly on the public course map: if you do not, we keep only the general area (about 1 km) and not the exact spot.
+
+**Tracking your throws.** In a round you score yourself, you can turn on "Track my throws". It is off by default and only for your own seat; the other players' scores are typed in as usual. When it is on, tapping Throw or Holed reads your phone's location once, only while the app is open, and saves it with the round on your phone to show how far each throw went. We never read your location in the background. These positions are not sent to us, are not shared with anyone and are not part of your account; they are deleted when you delete the round, turn the feature off for a new round, or delete the app.
 
 **Camera.** If you tap "Scan a friend's QR code", the app uses the camera to read the code. Nothing is recorded, saved or sent.
 

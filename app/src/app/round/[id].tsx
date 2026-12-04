@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { getSeatStatus, myFriendCode, type SeatStatus } from '@/sync/social';
 import {
-  deleteRound, finishRound, getRound, isLayoutVerified, markHoleChecked, setHolePar, setLiveScore, setRoundPars, setScore, type RoundDetail,
+  deleteRound, finishRound, getRound, isLayoutVerified, listShots, markHoleChecked, setHolePar, setLiveScore, setRoundPars, setScore, type RoundDetail,
 } from '@/db/local';
 import { canEditSeat, isLiveRound, liveBanner } from '@/domain/liveRound';
 import { inviteMessage, roundShareMessage } from '@/domain/share';
@@ -18,6 +18,8 @@ import { useAuth } from '@/lib/auth';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { ParCheck } from '@/lib/ParCheck';
 import { RoundParsEditor } from '@/lib/RoundParsEditor';
+import { ShotTracker } from '@/lib/ShotTracker';
+import type { Shot } from '@/domain/shots';
 import { Badge, Button, Card, colors, radius, s } from '@/lib/ui';
 
 /** How often a round in progress with other people refreshes while its screen is open. */
@@ -32,7 +34,12 @@ export default function RoundScreen() {
   const [editingPars, setEditingPars] = useState(false);
   const [layoutVerified, setLayoutVerified] = useState(true);
 
-  const reload = useCallback(() => getRound(id).then(setRound), [id]);
+  const [shots, setShots] = useState<Shot[]>([]);
+
+  const reload = useCallback(async () => {
+    setRound(await getRound(id));
+    setShots(await listShots(id));
+  }, [id]);
   const layoutId = round?.layout_id;
   useEffect(() => {
     if (layoutId) void isLayoutVerified(layoutId).then(setLayoutVerified);
@@ -93,6 +100,8 @@ export default function RoundScreen() {
   const mySeat = round.players.find((p) => p.user_id !== null && p.user_id === round.owner_id);
   const myScored = mySeat ? Object.keys(mySeat.scores).length : 0;
   const hasGuests = round.players.some((p) => p.user_id === null);
+  // Throw tracking is for the person scoring the round, in their own seat only. Everyone else's score is still typed in with the steppers.
+  const canTrackThrows = round.owner_id === ownerId && !round.shared && !round.live && !finished;
 
   async function shareScore() {
     if (!mySeat || myScored === 0) return;
@@ -262,6 +271,14 @@ export default function RoundScreen() {
           </Card>
         );
       })}
+
+      {canTrackThrows && mySeat && (
+        <ShotTracker
+          roundId={round.id} hole={hole} holeCount={round.hole_count} tracking={round.track_shots} shots={shots}
+          entered={mySeat.scores[hole]} onNextHole={() => setHole((h) => Math.min(round.hole_count, h + 1))}
+          setStrokes={async (strokes) => { await bump(mySeat.id, mySeat.user_id, mySeat.scores[hole], strokes - (mySeat.scores[hole] ?? par)); }}
+          onChange={reload} />
+      )}
 
       {!finished && !round.live && (
         <Button title={complete ? 'Finish round' : 'Finish round (some holes unscored)'} onPress={finish}

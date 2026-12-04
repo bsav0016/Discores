@@ -20,12 +20,13 @@ describe('migrate', () => {
     await migrate(db);
 
     expect(version(db)).toBe(LATEST_VERSION);
-    expect(tables(db)).toEqual(['friends', 'layouts', 'round_players', 'rounds', 'scores']);
+    expect(tables(db)).toEqual(['friends', 'layouts', 'round_players', 'rounds', 'scores', 'shots']);
     expect(columns(db, 'rounds')).toContain('shared');
     expect(columns(db, 'round_players')).toContain('name');
     expect(columns(db, 'rounds')).toContain('pending_delete');
     expect(columns(db, 'layouts')).toContain('verified');
     expect(columns(db, 'rounds')).toContain('pars_edited');
+    expect(columns(db, 'rounds')).toContain('track_shots');
     expect(columns(db, 'rounds')).toEqual(expect.arrayContaining(['sync_error_kind', 'sync_error_message', 'sync_error_at']));
   });
 

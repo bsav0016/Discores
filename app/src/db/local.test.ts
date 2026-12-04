@@ -1,7 +1,7 @@
 import {
   GUEST_ID, createRound, deleteRound, finishPendingDelete, listDirtyRoundIds, listPendingDeleteIds, listRounds,
   listStatRounds, recordSyncFailure, markSynced, listLayouts, upsertLayout, replaceLayouts, setRoundPars, markHoleChecked, setHolePar, getSyncSource, isLayoutVerified, listPendingSuggestions, clearSuggestion, replaceSharedRounds, applyRestore, listRestoreState, setScore, wipeLocalData, finishRound, getRound,
-  applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
+  addShot, listShots, setTrackShots, undoLastShot, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
 } from './local';
 import { planLive, type LiveRemoteRound } from '@/sync/live';
 import { planRestore } from '@/sync/restore';
@@ -592,5 +592,60 @@ describe('listTogetherRounds', () => {
       players: [{ id: 'pm', position: 0, is_me: true, user_id: 'me', name: 'Me', scores: [] }],
     }]));
     expect(await listTogetherRounds('me')).toEqual([]);
+  });
+});
+
+describe('throw tracking', () => {
+  const spot = { lat: 40, lng: -75, accuracy: 6 };
+
+  it('is off for a new round and can be turned on', async () => {
+    await ownRound('r1');
+    expect((await getRound('r1'))?.track_shots).toBe(false);
+    await setTrackShots('r1', true);
+    expect((await getRound('r1'))?.track_shots).toBe(true);
+  });
+
+  it('numbers the shots of each hole from one, in the order they were added', async () => {
+    await ownRound('r1');
+    await addShot('r1', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    await addShot('r1', 1, 'unknown', null, '2026-10-04T10:02:00Z');
+    await addShot('r1', 2, 'throw', spot, '2026-10-04T10:03:00Z');
+    expect((await listShots('r1')).map((x) => [x.hole, x.seq, x.kind, x.lat])).toEqual([
+      [1, 1, 'throw', 40], [1, 2, 'unknown', null], [2, 1, 'throw', 40],
+    ]);
+  });
+
+  it('undo removes only the latest shot of that hole', async () => {
+    await ownRound('r1');
+    await addShot('r1', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    await addShot('r1', 1, 'holed', spot, '2026-10-04T10:02:00Z');
+    await addShot('r1', 2, 'throw', spot, '2026-10-04T10:03:00Z');
+    await undoLastShot('r1', 1);
+    expect((await listShots('r1')).map((x) => [x.hole, x.kind])).toEqual([[1, 'throw'], [2, 'throw']]);
+  });
+
+  it('is never part of what syncs', async () => {
+    await ownRound('r1');
+    await setTrackShots('r1', true);
+    await addShot('r1', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    const source = await getSyncSource('r1');
+    expect(JSON.stringify(source)).not.toContain('"lat"');
+    const { buildSyncPayload } = require('@/sync/engine');
+    expect(JSON.stringify(buildSyncPayload(source))).not.toMatch(/lat|lng|shots|track_shots/);
+  });
+
+  it('deleting the round removes its positions at once', async () => {
+    await ownRound('r1');
+    await addShot('r1', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    await deleteRound('r1');
+    expect(await listShots('r1')).toEqual([]);
+  });
+
+  it('is not turned on for a round shared with us', async () => {
+    await ownRound('r1');
+    const db = await (require('./local').getDb)();
+    await db.runAsync('UPDATE rounds SET shared = 1 WHERE id = ?', 'r1');
+    await setTrackShots('r1', true);
+    expect((await getRound('r1'))?.track_shots).toBe(false);
   });
 });

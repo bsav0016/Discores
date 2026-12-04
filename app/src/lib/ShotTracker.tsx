@@ -28,6 +28,8 @@ type Props = {
   /** Writes the score for this hole (the same way the stepper does). */
   setStrokes: (strokes: number) => Promise<void>;
   onNextHole: () => void;
+  /** No account: positions stay on this phone. Signed in: they are also saved to the account, private to the player. */
+  guest: boolean;
   /** Re-read the shots and the round after a change. */
   onChange: () => Promise<void>;
 };
@@ -37,9 +39,12 @@ type Props = {
  * the basket ends the hole. It is for the person scoring the round only: other players' scores are still entered with
  * the steppers. Positions stay on this phone.
  */
-export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered, setStrokes, onNextHole, onChange }: Props) {
+export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered, setStrokes, onNextHole, guest, onChange }: Props) {
   const [busy, setBusy] = useState(false);
   const unit = deviceUnit();
+  const where = guest
+    ? 'It stays on your phone.'
+    : 'It is saved with the round to your account, so it is still there on a new phone. Only you can see it.';
   const [access, setAccess] = useState<LocationAccess>('not-asked');
 
   // What the phone allows, read now and again whenever the app comes back (the player may have changed it in Settings).
@@ -54,7 +59,7 @@ export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered
   function askToTurnOn() {
     Alert.alert(
       'Track your throws?',
-      'To measure how far each throw goes, Discores reads your precise location when you tap Throw or Holed, only while the app is open. It stays on your phone.\n\nYour phone will ask next. Choose Allow While Using the App and leave Precise Location on.',
+      `To measure how far each throw goes, Discores reads your precise location when you tap Throw or Holed, only while the app is open. ${where}\n\nYour phone will ask next. Choose Allow While Using the App and leave Precise Location on.`,
       [
         { text: 'Not now', style: 'cancel' },
         { text: 'Continue', onPress: () => void turnOn() },
@@ -90,7 +95,7 @@ export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered
       <Card style={{ gap: 8 }}>
         <Text style={s.label}>TRACK MY THROWS</Text>
         <Text style={s.muted}>
-          Optional. Tap at the start of each throw to see how far each one went. Your position is read only when you tap and stays on this phone.
+          Optional. Tap at the start of each throw to see how far each one went. Your position is read only when you tap. {where}
         </Text>
         {!canTrack(access) && access !== 'not-asked' && (
           <Pressable onPress={() => explainProblem(access)} accessibilityRole="button">

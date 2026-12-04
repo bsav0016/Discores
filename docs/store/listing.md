@@ -92,13 +92,15 @@ Data collected, linked to the user except the diagnostics rows below, none used 
 | User ID | Account |
 | Other user content (scores, rounds, course pars you suggest, usernames, report notes) | App functionality (rounds are saved to the account and restored on a new device) |
 | Gender (optional), years playing (optional), birth year | Profile (birth year for the age check) |
+| Precise location (only if the person turns on "Track my throws" in a round and is signed in: where they stood at each throw, saved with the round) | App functionality (throw lengths; private to the account, deleted with the round or the account) |
 | Device ID (the push notification token; only if the person turns notifications on) | App functionality (notifications about friend requests and rounds to confirm) |
 
 | Crash data and other diagnostic data (error reports: error kind, short scrubbed message, app version, platform; no user ID) | App functionality (finding and fixing bugs) |
 
 These two diagnostics rows are the only data **not linked to the user** (the report has no account or device identifier), and not used for tracking. In App Store Connect add them as "Not linked to the user".
 
-Not collected: location, contacts, photos, browsing history, advertising identifiers, advertising data.
+Not collected: coarse location, contacts, photos, browsing history, advertising identifiers, advertising data.
+Precise location is new with throw tracking (1.2.0, migration 0040): declare it as collected, linked to the user, not used for tracking. The location used to place a course is not collected (it is only sent if the person saves the course with that spot).
 Check in App Store Connect whether Apple wants the push token declared as "Device ID"; declaring it is the safe answer.
 
 ## Google Play: Data safety
@@ -108,7 +110,8 @@ Check in App Store Connect whether Apple wants the push token declared as "Devic
 - **Data types:** Personal info (name, email address, user IDs, other info: birth year, gender, years playing), App
   activity (other user-generated content: rounds, scores, course pars you suggest, reports). Purpose for all: App functionality and Account
   management. Also Device or other IDs (the push notification token, only if notifications are turned on): App
-  functionality only.
+  functionality only. **Location > Precise location** (throw tracking, 1.2.0; optional, only after the person turns it on and
+  allows location): collected, not shared, purpose App functionality.
 - **For every type:** collected, not shared (service providers acting for us do not count), not processed ephemerally.
 - **App info and performance** (added with error reporting): Crash logs and Diagnostics. Collected, not shared, not processed
   ephemerally, purpose App functionality (bug fixing), **optional?** No: reports are sent automatically, so answer Required.
@@ -120,7 +123,7 @@ Check in App Store Connect whether Apple wants the push token declared as "Devic
 - **Account creation methods** (Google's form): Username and password (email sign-up), and OAuth (Google sign-in). Sign in
   with Apple is iOS only. Do not tick "Username and other authentication".
 - **Account deletion link:** the deletion URL above.
-- **Not collected:** location, financial, health, messages, photos, audio, contacts, web history. (Device IDs: only the push token above.)
+- **Not collected:** approximate location, financial, health, messages, photos, audio, contacts, web history. (Device IDs: only the push token above.)
 - **Content rating (IARC):** fill in honestly; user interaction is limited to friend requests and shared rounds.
 - **Target audience:** 13+ (the app does not allow under 13). Not designed for children.
 - **Permissions:** Camera (QR scanning only). Internet and network state. Notifications (Android 13+ asks at run time; used only for friend requests and rounds to confirm).

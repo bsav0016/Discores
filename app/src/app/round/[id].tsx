@@ -277,7 +277,7 @@ export default function RoundScreen() {
           roundId={round.id} hole={hole} holeCount={round.hole_count} tracking={round.track_shots} shots={shots}
           entered={mySeat.scores[hole]} onNextHole={() => setHole((h) => Math.min(round.hole_count, h + 1))}
           setStrokes={async (strokes) => { await bump(mySeat.id, mySeat.user_id, mySeat.scores[hole], strokes - (mySeat.scores[hole] ?? par)); }}
-          onChange={reload} />
+          guest={guest} onChange={reload} />
       )}
 
       {!finished && !round.live && (

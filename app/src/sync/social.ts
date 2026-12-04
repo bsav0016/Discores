@@ -1,7 +1,8 @@
-import { applyRestore, listRestoreState, replaceFriends, replaceSharedRounds, type FriendRow, type SharedRound } from '@/db/local';
+import { applyRestore, listRestoreState, restoreShots, replaceFriends, replaceSharedRounds, type FriendRow, type SharedRound } from '@/db/local';
 import { classifyLookup } from '@/lib/invite';
 import { supabase } from '@/lib/supabase';
 import { report, reportRpcFailure } from '@/lib/telemetry';
+import { groupRemoteShots } from './shots';
 import { planRestore, type PullMyRounds } from './restore';
 
 /** Downloads the friend list and requests into the local cache. Returns false (cache untouched) when offline. */
@@ -45,13 +46,33 @@ export async function pullMyRounds(myId: string): Promise<boolean> {
     return false;
   }
   try {
-    await applyRestore(myId, planRestore(await listRestoreState(myId), data as PullMyRounds));
+    const actions = planRestore(await listRestoreState(myId), data as PullMyRounds);
+    await applyRestore(myId, actions);
+    await restoreShotsFor(actions.flatMap((a) => (a.type === 'insert' ? [a.round.id] : [])));
   } catch (e) {
     report('error', 'local.restore_rounds', e);
     console.warn('Could not restore rounds', String(e));
     return false;
   }
   return true;
+}
+
+/** Throw positions of rounds just restored onto this phone. Best effort: the rounds are already back either way. */
+async function restoreShotsFor(roundIds: string[]): Promise<void> {
+  if (roundIds.length === 0) return;
+  try {
+    // A round has about 100 shots at most; the server returns at most 1000 rows a request, so ask for a few rounds at a time.
+    for (let i = 0; i < roundIds.length; i += 8) {
+      const { data, error } = await supabase
+        .from('shots')
+        .select('round_id, hole_number, seq, kind, lat, lng, accuracy_m, taken_at')
+        .in('round_id', roundIds.slice(i, i + 8));
+      if (error) return;
+      for (const [roundId, shots] of groupRemoteShots(data)) await restoreShots(roundId, shots);
+    }
+  } catch (e) {
+    report('error', 'local.restore_shots', e);
+  }
 }
 
 export async function myFriendCode(): Promise<string | null> {

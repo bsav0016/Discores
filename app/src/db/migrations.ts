@@ -129,6 +129,13 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    name: 'throw positions sync to the account',
+    // shots_dirty counts changes to a round's shots since the last push (0 = nothing waiting). It is a counter, not a flag,
+    // so a change made while a push is in flight is not lost: the push clears it only if the number is still the one it sent.
+    up: (db) => addColumnIfMissing(db, 'rounds', 'shots_dirty', 'INTEGER NOT NULL DEFAULT 0'),
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

@@ -44,7 +44,8 @@ export function isHoled(shots: Shot[], hole: number): boolean {
   return holeShots(shots, hole).some((s) => s.kind === 'holed');
 }
 
-export type ThrowSummary = { n: number; kind: ShotKind; meters: number | null };
+/** meters: the length when it can be trusted. raw: the distance between the two taps even when it is too small to trust (a putt). */
+export type ThrowSummary = { n: number; kind: ShotKind; meters: number | null; raw: number | null };
 
 /**
  * Every stroke of a hole with its length in metres (null when it cannot be known or is too small to trust). Only a throw
@@ -58,11 +59,13 @@ export function throwSummary(shots: Shot[], hole: number): ThrowSummary[] {
     if (s.kind === 'holed') return;
     const next = list[i + 1];
     let meters: number | null = null;
+    let rawLength: number | null = null;
     if (s.kind === 'throw' && s.lat !== null && s.lng !== null && next && next.lat !== null && next.lng !== null) {
       const raw = distanceMeters({ lat: s.lat, lng: s.lng }, { lat: next.lat, lng: next.lng });
+      rawLength = raw;
       meters = usableLength(raw, s.accuracy_m, next.accuracy_m) ? raw : null;
     }
-    out.push({ n: out.length + 1, kind: s.kind, meters });
+    out.push({ n: out.length + 1, kind: s.kind, meters, raw: rawLength });
   });
   return out;
 }

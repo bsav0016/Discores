@@ -2,8 +2,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { listStatRounds } from '@/db/local';
+import { listStatRounds, listTrackedRounds } from '@/db/local';
 import { formatRelative } from '@/domain/scoring';
+import { formatDistance } from '@/domain/shots';
+import { computeThrowStats, hasThrowStats, type TrackedRound } from '@/domain/throwStats';
+import { deviceUnit } from '@/lib/units';
 import { computeStats, type CourseStats, type Outcomes, type StatRound } from '@/domain/stats';
 import { useAuth } from '@/lib/auth';
 import { CourseBoardView, GroupSection } from '@/lib/TogetherViews';
@@ -25,15 +28,18 @@ const avgLabel = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
 export default function Stats() {
   const { ownerId, syncTick } = useAuth();
   const [rounds, setRounds] = useState<StatRound[] | null>(null);
+  const [tracked, setTracked] = useState<TrackedRound[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const together = useTogether();
 
   useFocusEffect(
     useCallback(() => {
       listStatRounds(ownerId).then(setRounds);
+      listTrackedRounds(ownerId).then(setTracked);
     }, [ownerId, syncTick]),
   );
   const stats = useMemo(() => (rounds ? computeStats(rounds) : null), [rounds]);
+  const throwStats = useMemo(() => computeThrowStats(tracked), [tracked]);
 
   if (!stats) return <View style={s.screen} />;
 
@@ -81,6 +87,8 @@ export default function Stats() {
         ))}
       </Card>
 
+      {hasThrowStats(throwStats) && <ThrowStatsCard stats={throwStats} />}
+
       <SectionTitle>Courses</SectionTitle>
       {stats.courses.map((c) => (
         <CourseCard key={c.layoutId} c={c} open={open === c.layoutId}
@@ -90,6 +98,29 @@ export default function Stats() {
 
       {together && <GroupSection records={together.records} />}
     </ScrollView>
+  );
+}
+
+function ThrowStatsCard({ stats }: { stats: ReturnType<typeof computeThrowStats> }) {
+  const unit = deviceUnit();
+  return (
+    <>
+      <SectionTitle>Your throws</SectionTitle>
+      <Card style={{ gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Tile label="Avg drive" value={stats.averageDrive !== null ? formatDistance(stats.averageDrive, unit) : '–'}
+            note={stats.driveCount > 0 ? `${stats.driveCount} drive${stats.driveCount === 1 ? '' : 's'}` : 'Par 4+ holes'} />
+          <Tile label="Longest" value={stats.longest ? formatDistance(stats.longest.meters, unit) : '–'}
+            note={stats.longest ? `${stats.longest.courseName} · hole ${stats.longest.hole}` : undefined} />
+          <Tile label="Putts / hole" value={stats.puttsPerHole !== null ? stats.puttsPerHole.toFixed(1) : '–'}
+            note={stats.puttHoles > 0 ? `${stats.puttHoles} hole${stats.puttHoles === 1 ? '' : 's'}` : 'Tap every throw'} />
+        </View>
+        <Text style={[s.muted, { fontSize: 12 }]}>
+          From the throws you tapped in {stats.rounds} round{stats.rounds === 1 ? '' : 's'}. Phone GPS is a few metres off, so lengths are
+          approximate and short throws (under 20 m) count as putts. Holes with a missed tap or a penalty are left out of putts.
+        </Text>
+      </Card>
+    </>
   );
 }
 

@@ -4,6 +4,7 @@ import { allChecked, parseChecked, withChecked, withHolePar } from '@/domain/par
 import { holesScored, relativeToPar, totalStrokes, type ScoreMap } from '@/domain/scoring';
 import type { StatRound } from '@/domain/stats';
 import type { Shot, ShotKind } from '@/domain/shots';
+import type { TrackedRound } from '@/domain/throwStats';
 import type { LiveAction, LiveLocalRound } from '@/sync/live';
 import type { LocalRoundState, RestoreAction } from '@/sync/restore';
 import { migrate } from './migrations';
@@ -824,4 +825,19 @@ export async function restoreShots(roundId: string, shots: Shot[]): Promise<void
     }
     await db.runAsync('UPDATE rounds SET track_shots = 1 WHERE id = ?', roundId);
   });
+}
+
+/** The player's own finished rounds that have tapped throws, for the throw statistics. */
+export async function listTrackedRounds(ownerId: string): Promise<TrackedRound[]> {
+  const db = await getDb();
+  const rounds = await db.getAllAsync<{ id: string; course_name: string; pars: string }>(
+    `SELECT id, course_name, pars FROM rounds
+      WHERE owner_id = ? AND finished_at IS NOT NULL AND pending_delete = 0 AND shared = 0 AND live = 0 AND track_shots = 1
+      ORDER BY started_at`, ownerId);
+  const out: TrackedRound[] = [];
+  for (const r of rounds) {
+    const shots = await listShots(r.id);
+    if (shots.length > 0) out.push({ courseName: r.course_name, pars: JSON.parse(r.pars), shots });
+  }
+  return out;
 }

@@ -2,19 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Pressable, Text, View } from 'react-native';
 import { addShot, setTrackShots, undoLastShot } from '@/db/local';
 import {
-  formatDistance, isHoled, longestThrow, reconcile, strokesOnHole, throwSummary, unitForRegion, type DistanceUnit, type Shot,
+  formatDistance, isHoled, longestThrow, reconcile, strokesOnHole, throwSummary, type Shot,
 } from '@/domain/shots';
 import { accessProblem, canTrack, type LocationAccess } from '@/domain/locationAccess';
 import { askLocationAccess, currentPosition, readLocationAccess } from '@/lib/position';
+import { deviceUnit } from '@/lib/units';
 import { Button, Card, colors, s } from '@/lib/ui';
-
-function deviceUnit(): DistanceUnit {
-  try {
-    return unitForRegion(new Intl.NumberFormat().resolvedOptions().locale.split('-')[1]?.toUpperCase());
-  } catch {
-    return 'm';
-  }
-}
 
 type Props = {
   roundId: string;

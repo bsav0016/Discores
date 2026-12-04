@@ -1,7 +1,7 @@
 import {
   GUEST_ID, createRound, deleteRound, finishPendingDelete, listDirtyRoundIds, listPendingDeleteIds, listRounds,
   listStatRounds, recordSyncFailure, markSynced, listLayouts, upsertLayout, replaceLayouts, setRoundPars, markHoleChecked, setHolePar, getSyncSource, isLayoutVerified, listPendingSuggestions, clearSuggestion, replaceSharedRounds, applyRestore, listRestoreState, setScore, wipeLocalData, finishRound, getRound,
-  addShot, listShots, setTrackShots, undoLastShot, listShotsDirtyRoundIds, getShotsSource, markShotsSynced, restoreShots, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
+  addShot, listShots, setTrackShots, undoLastShot, listShotsDirtyRoundIds, listTrackedRounds, getShotsSource, markShotsSynced, restoreShots, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
 } from './local';
 import { planLive, type LiveRemoteRound } from '@/sync/live';
 import { planRestore } from '@/sync/restore';
@@ -698,5 +698,32 @@ describe('throw positions waiting to sync', () => {
     await addShot('r2', 1, 'throw', spot, '2026-10-04T10:01:00Z');
     await restoreShots('r2', [{ ...remote[0], seq: 5 }]);
     expect((await listShots('r2')).map((x) => x.seq)).toEqual([1]);
+  });
+});
+
+describe('rounds for throw statistics', () => {
+  const spot = { lat: 40, lng: -75, accuracy: 6 };
+
+  it('lists the finished rounds that have taps, with their pars', async () => {
+    await ownRound('r1');
+    await ownRound('r2'); // no taps
+    await addShot('r1', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    const tracked = await listTrackedRounds('me');
+    expect(tracked).toHaveLength(0); // tracking was never turned on for r1
+
+    await setTrackShots('r1', true);
+    const [one] = await listTrackedRounds('me');
+    expect(one).toMatchObject({ courseName: 'Maple Hill', pars: [3, 3] });
+    expect(one.shots).toHaveLength(1);
+  });
+
+  it('leaves out a round still being played', async () => {
+    await createRound({
+      id: 'r3', ownerId: 'me', layout, startedAt: '2026-10-04T10:00:00Z',
+      players: [{ id: 'r3-p0', userId: 'me', guestName: null, name: 'You' }],
+    });
+    await setTrackShots('r3', true);
+    await addShot('r3', 1, 'throw', spot, '2026-10-04T10:01:00Z');
+    expect(await listTrackedRounds('me')).toHaveLength(0);
   });
 });

@@ -18,7 +18,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Discores uses your location only when you tap \"Use my location\" to place a course you are adding. It is not stored or sent unless you save the course with that spot."
+        "NSLocationWhenInUseUsageDescription": "Discores uses your location only when you tap \"Use my location\" to place a course you are adding, or when you tap Throw while tracking your throws in a round. Throw positions stay on your phone. A course spot is sent only if you save the course with it."
       }
     },
     "android": {
@@ -43,6 +43,12 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Discores uses your location only when you tap \"Use my location\" to place a course you are adding, or when you tap Throw while tracking your throws in a round. Throw positions stay on your phone. A course spot is sent only if you save the course with it."
+        }
+      ],
       [
         "expo-camera",
         {

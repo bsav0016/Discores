@@ -112,6 +112,23 @@ export const MIGRATIONS: Migration[] = [
     // has been checked, the round's pars count as the player's vote for the course. Local only: it is never synced.
     up: (db) => addColumnIfMissing(db, 'rounds', 'pars_checked', "TEXT NOT NULL DEFAULT '[]'"),
   },
+  {
+    version: 9,
+    name: 'throw tracking',
+    // track_shots = 1: the player turned on throw tracking for this round. shots: where the player stood at the start of
+    // each throw (and at the basket), for the player's own seat only. Both stay on the phone: nothing here is synced.
+    up: async (db) => {
+      await addColumnIfMissing(db, 'rounds', 'track_shots', 'INTEGER NOT NULL DEFAULT 0');
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS shots (
+          round_id TEXT NOT NULL REFERENCES rounds(id) ON DELETE CASCADE,
+          hole_number INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
+          lat REAL, lng REAL, accuracy_m REAL, taken_at TEXT NOT NULL,
+          PRIMARY KEY (round_id, hole_number, seq)
+        );
+      `);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

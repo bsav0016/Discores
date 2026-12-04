@@ -3,6 +3,7 @@ import { parsError, samePars } from '@/domain/pars';
 import { allChecked, parseChecked, withChecked, withHolePar } from '@/domain/parsCheck';
 import { holesScored, relativeToPar, totalStrokes, type ScoreMap } from '@/domain/scoring';
 import type { StatRound } from '@/domain/stats';
+import type { Shot, ShotKind } from '@/domain/shots';
 import type { LiveAction, LiveLocalRound } from '@/sync/live';
 import type { LocalRoundState, RestoreAction } from '@/sync/restore';
 import { migrate } from './migrations';
@@ -77,6 +78,8 @@ export type RoundRow = {
   live: boolean;
   /** Who owns a live round (null for every other round). */
   owner_name: string | null;
+  /** The player turned on throw tracking for this round (local only). */
+  track_shots: boolean;
   /** Why the latest sync of this round failed, if it did. */
   sync_error: { kind: 'offline' | 'rejected'; message: string; at: string } | null;
 };
@@ -308,6 +311,8 @@ export async function deleteRound(roundId: string): Promise<'removed' | 'queued'
     return 'removed';
   }
   await db.runAsync('UPDATE rounds SET pending_delete = 1 WHERE id = ?', roundId);
+  // The positions go at once, not when the server confirms the delete.
+  await db.runAsync('DELETE FROM shots WHERE round_id = ?', roundId);
   return 'queued';
 }
 
@@ -327,7 +332,7 @@ export async function finishPendingDelete(roundId: string) {
 function toRound(r: any): RoundRow {
   const { sync_error_kind, sync_error_message, sync_error_at, ...rest } = r;
   return {
-    ...rest, pars: JSON.parse(r.pars), pars_checked: parseChecked(r.pars_checked), dirty: !!r.dirty, shared: !!r.shared, live: !!r.live,
+    ...rest, pars: JSON.parse(r.pars), pars_checked: parseChecked(r.pars_checked), dirty: !!r.dirty, shared: !!r.shared, live: !!r.live, track_shots: !!r.track_shots,
     sync_error: sync_error_kind
       ? { kind: sync_error_kind, message: sync_error_message ?? '', at: sync_error_at ?? '' }
       : null,
@@ -737,5 +742,43 @@ export async function replaceSharedRounds(myId: string, rounds: SharedRound[]) {
 export async function wipeLocalData() {
   const db = await getDb();
   await db.execAsync(
-    'DELETE FROM scores; DELETE FROM round_players; DELETE FROM rounds; DELETE FROM layouts; DELETE FROM friends;');
+    'DELETE FROM shots; DELETE FROM scores; DELETE FROM round_players; DELETE FROM rounds; DELETE FROM layouts; DELETE FROM friends;');
+}
+
+// ------------------------------------------------------------------- shots
+// Throw tracking is for the owner's own seat in a round they score. It stays on the phone: no sync, no server.
+
+export async function setTrackShots(roundId: string, on: boolean): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE rounds SET track_shots = ? WHERE id = ? AND shared = 0 AND live = 0', on ? 1 : 0, roundId);
+}
+
+export async function listShots(roundId: string): Promise<Shot[]> {
+  const db = await getDb();
+  return db.getAllAsync<Shot>(
+    'SELECT hole_number AS hole, seq, kind, lat, lng, accuracy_m, taken_at FROM shots WHERE round_id = ? ORDER BY hole_number, seq',
+    roundId);
+}
+
+/** Adds a shot at the end of a hole's list. A shot with no position (a missed throw, a penalty) passes `position: null`. */
+export async function addShot(
+  roundId: string, hole: number, kind: ShotKind, position: { lat: number; lng: number; accuracy: number | null } | null, now: string,
+): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    const row = await db.getFirstAsync<{ n: number | null }>(
+      'SELECT MAX(seq) AS n FROM shots WHERE round_id = ? AND hole_number = ?', roundId, hole);
+    await db.runAsync(
+      'INSERT INTO shots (round_id, hole_number, seq, kind, lat, lng, accuracy_m, taken_at) VALUES (?,?,?,?,?,?,?,?)',
+      roundId, hole, (row?.n ?? 0) + 1, kind, position?.lat ?? null, position?.lng ?? null, position?.accuracy ?? null, now);
+  });
+}
+
+/** Removes the latest shot of a hole (a wrong tap). */
+export async function undoLastShot(roundId: string, hole: number): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `DELETE FROM shots WHERE round_id = ? AND hole_number = ?
+       AND seq = (SELECT MAX(seq) FROM shots WHERE round_id = ? AND hole_number = ?)`,
+    roundId, hole, roundId, hole);
 }

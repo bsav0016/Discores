@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, AppState, Linking, Pressable, Text, View } from 'react-native';
 import { addShot, setTrackShots, undoLastShot } from '@/db/local';
 import {
   formatDistance, isHoled, longestThrow, reconcile, strokesOnHole, throwSummary, unitForRegion, type DistanceUnit, type Shot,
 } from '@/domain/shots';
-import { currentPosition, ensureLocationPermission } from '@/lib/position';
+import { accessProblem, canTrack, type LocationAccess } from '@/domain/locationAccess';
+import { askLocationAccess, currentPosition, readLocationAccess } from '@/lib/position';
 import { Button, Card, colors, s } from '@/lib/ui';
 
 function deviceUnit(): DistanceUnit {
@@ -39,12 +40,40 @@ type Props = {
 export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered, setStrokes, onNextHole, onChange }: Props) {
   const [busy, setBusy] = useState(false);
   const unit = deviceUnit();
+  const [access, setAccess] = useState<LocationAccess>('not-asked');
+
+  // What the phone allows, read now and again whenever the app comes back (the player may have changed it in Settings).
+  const refreshAccess = useCallback(() => readLocationAccess().then(setAccess), []);
+  useEffect(() => {
+    void refreshAccess();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void refreshAccess(); });
+    return () => sub.remove();
+  }, [refreshAccess]);
+
+  // Why we need location, before the phone's own prompt appears; the player can say "Not now" and score as usual.
+  function askToTurnOn() {
+    Alert.alert(
+      'Track your throws?',
+      'To measure how far each throw goes, Discores reads your precise location when you tap Throw or Holed, only while the app is open. It stays on your phone.\n\nYour phone will ask next. Choose Allow While Using the App and leave Precise Location on.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Continue', onPress: () => void turnOn() },
+      ]);
+  }
+
+  function explainProblem(next: LocationAccess) {
+    const problem = accessProblem(next);
+    if (!problem) return;
+    Alert.alert(problem.title, problem.text, problem.settings
+      ? [{ text: 'Not now', style: 'cancel' }, { text: 'Open Settings', onPress: () => void Linking.openSettings() }]
+      : [{ text: 'OK' }]);
+  }
 
   async function turnOn() {
-    if (!(await ensureLocationPermission())) {
-      Alert.alert(
-        'Location is off',
-        'Throw tracking needs your location while Discores is open. You can turn it on in your phone settings. Scores work without it.');
+    const next = await askLocationAccess();
+    setAccess(next);
+    if (!canTrack(next)) {
+      explainProblem(next);
       return;
     }
     await setTrackShots(roundId, true);
@@ -63,7 +92,14 @@ export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered
         <Text style={s.muted}>
           Optional. Tap at the start of each throw to see how far each one went. Your position is read only when you tap and stays on this phone.
         </Text>
-        <Button title="Track my throws" variant="soft" onPress={() => void turnOn()} />
+        {!canTrack(access) && access !== 'not-asked' && (
+          <Pressable onPress={() => explainProblem(access)} accessibilityRole="button">
+            <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 13 }}>
+              {accessProblem(access)?.title}. Tap to see how.
+            </Text>
+          </Pressable>
+        )}
+        <Button title="Track my throws" variant="soft" onPress={askToTurnOn} />
       </Card>
     );
   }
@@ -87,7 +123,17 @@ export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered
 
   const note = (text: string) => Alert.alert('No position', text);
 
+  // Tracking needs precise location every time: the player may have switched it off since turning tracking on.
+  async function preciseOrExplain(): Promise<boolean> {
+    const now = await readLocationAccess();
+    setAccess(now);
+    if (canTrack(now)) return true;
+    explainProblem(now);
+    return false;
+  }
+
   const throwNow = () => run(async () => {
+    if (!(await preciseOrExplain())) return;
     const position = await currentPosition();
     if (!position) {
       await addShot(roundId, hole, 'unknown', null, new Date().toISOString());
@@ -102,6 +148,7 @@ export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered
   const undo = () => run(() => undoLastShot(roundId, hole));
 
   const holedNow = () => run(async () => {
+    if (!(await preciseOrExplain())) return;
     const position = await currentPosition();
     const finish = async () => {
       await addShot(roundId, hole, 'holed', position, new Date().toISOString());
@@ -141,6 +188,13 @@ export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered
         {longest !== null && <Text style={s.muted}>Longest {formatDistance(longest, unit)}</Text>}
       </View>
 
+      {!canTrack(access) && (
+        <Pressable onPress={() => explainProblem(access)} accessibilityRole="button">
+          <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 14 }}>
+            {accessProblem(access)?.title}. Throws cannot be recorded until it is on. Tap to see how.
+          </Text>
+        </Pressable>
+      )}
       {summary.length === 0 && !holed && <Text style={s.muted}>Tap Throw as you start each throw.</Text>}
       {summary.map((t) => (
         <View key={t.n} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -162,8 +216,8 @@ export function ShotTracker({ roundId, hole, holeCount, tracking, shots, entered
         </>
       ) : (
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title={`Throw ${throws + 1}`} onPress={() => void throwNow()} disabled={busy} style={{ flex: 1 }} />
-          <Button title="Holed" variant="soft" onPress={() => void holedNow()} disabled={busy || throws === 0} style={{ flex: 1 }} />
+          <Button title={`Throw ${throws + 1}`} onPress={() => void throwNow()} disabled={busy || !canTrack(access)} style={{ flex: 1 }} />
+          <Button title="Holed" variant="soft" onPress={() => void holedNow()} disabled={busy || throws === 0 || !canTrack(access)} style={{ flex: 1 }} />
         </View>
       )}
 

@@ -1,0 +1,8 @@
+# build output
+bin/
+*.prg
+*.iq
+
+# the developer signing key must never be committed (keep it outside the repo)
+*.der
+*.pem

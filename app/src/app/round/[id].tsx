@@ -20,6 +20,7 @@ import { ParCheck } from '@/lib/ParCheck';
 import { RoundParsEditor } from '@/lib/RoundParsEditor';
 import { ShotTracker } from '@/lib/ShotTracker';
 import type { Shot } from '@/domain/shots';
+import { useGarminWatch } from '@/lib/useGarminWatch';
 import { Badge, Button, Card, colors, radius, s } from '@/lib/ui';
 import { activateWatchSync, onWatchMessage, sendRoundToWatch } from 'watch-connectivity';
 import { buildWatchContext, watchTapTarget, type WatchMessage } from '@/domain/watchSync';
@@ -92,6 +93,8 @@ export default function RoundScreen() {
     const sub = onWatchMessage((message) => applyWatchTap.current?.(message));
     return () => sub.remove();
   }, []);
+
+  const garmin = useGarminWatch(ownerId, round && mine && round.owner_id === ownerId ? round : null, () => { void reload(); pushSoon(); });
 
   if (!round) return <View style={s.screen} />;
 
@@ -312,6 +315,10 @@ export default function RoundScreen() {
           entered={mySeat.scores[hole]} onNextHole={() => setHole((h) => Math.min(round.hole_count, h + 1))}
           setStrokes={async (strokes) => { await bump(mySeat.id, mySeat.user_id, mySeat.scores[hole], strokes - (mySeat.scores[hole] ?? par)); }}
           guest={guest} onChange={reload} />
+      )}
+
+      {garmin.available && !finished && !round.live && !round.shared && mySeat && (
+        <Button title={garmin.onWatch ? 'On your watch' : 'Start on watch'} variant="soft" onPress={() => void garmin.startOnWatch()} style={{ marginTop: 12 }} />
       )}
 
       {!finished && !round.live && (

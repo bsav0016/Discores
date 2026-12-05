@@ -7,9 +7,11 @@ import Toybox.Lang;
 // Every message is a small dictionary with short keys, because Garmin's messaging carries only dictionaries, arrays, strings and
 // numbers, and every one carries "v" (the protocol version) so either side can refuse a version it does not know.
 //
-//   phone to watch  start   {"v":1,"t":"start","r":<round id>,"c":<course name>,"p":[<par>,...]}
+//   phone to watch  start   {"v":1,"t":"start","r":<round id>,"c":<course name>,"p":[<par>,...],"x":<1 = track throws, else 0>}
 //   watch to phone  hello   {"v":1,"t":"hello","r":<round id or null>}
 //   watch to phone  score   {"v":1,"t":"score","r":<round id>,"h":<hole, from 1>,"s":<strokes>,"at":<seconds since 1970>}
+//   watch to phone  shot    {"v":1,"t":"shot","r":<round id>,"h":<hole, from 1>,"k":"throw"|"holed"|"penalty"|"unknown","la":<degrees>,"lo":<degrees>,"ac":<metres>,"at":<seconds>}
+//                           (la, lo and ac only when the watch had a position; the phone ignores shots unless the player agreed)
 //   watch to phone  finish  {"v":1,"t":"finish","r":<round id>,"at":<seconds since 1970>}
 //
 // The watch scores only the owner's own seat in the round the phone started; the phone decides what to keep (newest time wins).
@@ -57,6 +59,18 @@ module Protocol {
         };
     }
 
+    /** The throw at index `i` of the round's list: where the player stood, from the watch's GPS, and when. */
+    function shotMessage(round as Round, i as Number) as Dictionary {
+        var shot = round.shots[i];
+        var m = { "v" => VERSION, "t" => "shot", "r" => round.id, "h" => (shot["h"] as Number) + 1, "k" => shot["k"], "at" => shot["at"] } as Dictionary;
+        if (shot["la"] != null) {
+            m["la"] = shot["la"];
+            m["lo"] = shot["lo"];
+            m["ac"] = shot["ac"];
+        }
+        return m;
+    }
+
     function finishMessage(round as Round, at as Number) as Dictionary {
         return { "v" => VERSION, "t" => "finish", "r" => round.id, "at" => at };
     }
@@ -102,6 +116,7 @@ module Protocol {
         }
         var round = new Round(name as String, list, now);
         round.id = d["r"] as String;
+        round.track = (d["x"] == 1) as Boolean;
         return round;
     }
 }

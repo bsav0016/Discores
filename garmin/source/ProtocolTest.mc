@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Position;
 import Toybox.Test;
 
 // Tests for Protocol: the messages between the watch and the phone. The example round id and times are the same as in the phone's
@@ -250,5 +251,124 @@ function theSameRoundFromThePhoneKeepsTheScoresInHand(logger as Logger) as Boole
     }
     Test.assert(Link.accept(current, different) == different);
     Test.assert(Link.accept(null, again) == again);
+    return true;
+}
+
+(:test)
+function aStartMessageSaysWhetherToTrackThrows(logger as Logger) as Boolean {
+    var off = Protocol.parseStart(startMessage(), 1800000000);
+    var m = startMessage();
+    m["x"] = 1;
+    var on = Protocol.parseStart(m, 1800000000);
+    if (off == null || on == null) {
+        return false;
+    }
+    Test.assert(!(off.track as Boolean));                                           // no x: not tracking
+    Test.assert(on.track);
+    m["x"] = 0;
+    var zero = Protocol.parseStart(m, 1800000000);
+    Test.assert(zero != null && !(zero.track as Boolean));
+    return true;
+}
+
+(:test)
+function aThrowCountsAStrokeAndKeepsThePosition(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.track = true;
+    round.recordThrow(0, 40.5d, -105.2d, 5, 1800000000);
+    round.recordThrow(0, null, null, null, 1800000030);                  // no position: still a stroke
+    Test.assertEqual(round.strokes[0], 2);
+    Test.assertEqual(round.throwsOnHole(0), 2);
+    Test.assertEqual(round.times[0], 1800000030);
+    Test.assertEqual(round.shots[0]["k"] as String, "throw");
+    Test.assertEqual(round.shots[1]["k"] as String, "unknown");
+    var noPosition = (round.shots[1]["la"] == null) as Boolean;
+    Test.assert(noPosition);
+    return true;
+}
+
+(:test)
+function holedScoresTheHoleAtTheThrowsCountedAndKeepsAnEditedScore(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.recordThrow(0, 40.5d, -105.2d, 5, 1800000000);
+    round.recordThrow(0, 40.5d, -105.1d, 5, 1800000030);
+    round.recordHoled(0, 40.5d, -105.0d, 5, 1800000060);
+    Test.assert(round.isHoled(0));
+    Test.assertEqual(round.strokes[0], 2);                              // the holed tap is not a stroke
+    Test.assertEqual(round.throwsOnHole(0), 2);
+
+    round.recordThrow(1, 40.5d, -105.2d, 5, 1800000100);
+    round.adjust(1, 1);                                                // the player corrects the count to 2
+    round.recordHoled(1, 40.5d, -105.0d, 5, 1800000130);
+    Test.assertEqual(round.strokes[1], 2);                              // holed does not overwrite what was already scored
+    return true;
+}
+
+(:test)
+function aShotMessageCarriesTheHoleFromOneAndOnlyAPositionThatExists(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.recordThrow(2, 40.5d, -105.2d, 5, 1800000000);
+    round.recordThrow(2, null, null, null, 1800000030);
+    var m = Protocol.shotMessage(round, 0);
+    Test.assertEqual(m["h"] as Number, 3);
+    Test.assertEqual(m["k"] as String, "throw");
+    Test.assertEqual(m["r"] as String, EXAMPLE_ID);
+    Test.assertEqual(m["at"] as Number, 1800000000);
+    Test.assertEqual(m["ac"] as Number, 5);
+    Test.assertEqual(m.size(), 9);
+    var n = Protocol.shotMessage(round, 1);
+    Test.assertEqual(n["k"] as String, "unknown");
+    Test.assertEqual(n.size(), 6);                                      // no la, lo or ac without a position
+    return true;
+}
+
+(:test)
+function throwsWaitToBeSentAndGoAgainWhenResent(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.recordThrow(0, 40.5d, -105.2d, 5, 1800000000);
+    round.recordHoled(0, 40.5d, -105.0d, 5, 1800000030);
+    Test.assertEqual(round.unsentShotCount(), 2);
+    round.shotsSent = 2;
+    Test.assertEqual(round.unsentShotCount(), 0);
+    round.resendAll();
+    Test.assertEqual(round.unsentShotCount(), 2);
+    return true;
+}
+
+(:test)
+function trackingAndThrowsSurviveBeingSaved(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.track = true;
+    round.recordThrow(4, 40.5d, -105.2d, 15, 1800000000);
+    round.shotsSent = 1;
+    var back = Round.fromDict(round.toDict());
+    if (back == null) {
+        return false;
+    }
+    Test.assert(back.track);
+    Test.assertEqual(back.shots.size(), 1);
+    Test.assertEqual(back.shots[0]["h"] as Number, 4);
+    Test.assertEqual(back.shots[0]["ac"] as Number, 15);
+    Test.assertEqual(back.shotsSent, 1);
+
+    var d = round.toDict();
+    d["shots"] = [{ "h" => 99, "k" => "throw", "at" => 5 }, "junk", { "h" => 1 }];   // damaged: dropped, the round still loads
+    d["shotsSent"] = 7;
+    var damaged = Round.fromDict(d);
+    if (damaged == null) {
+        return false;
+    }
+    Test.assertEqual(damaged.shots.size(), 0);
+    Test.assertEqual(damaged.shotsSent, 0);
+    return true;
+}
+
+(:test)
+function theWatchQualityMapsToRoughMetresAndNoFixMeansNoPosition(logger as Logger) as Boolean {
+    Test.assertEqual(Tracker.accuracyOf(Position.QUALITY_GOOD) as Number, 5);
+    Test.assertEqual(Tracker.accuracyOf(Position.QUALITY_USABLE) as Number, 15);
+    Test.assertEqual(Tracker.accuracyOf(Position.QUALITY_POOR) as Number, 40);
+    Test.assert(Tracker.accuracyOf(Position.QUALITY_LAST_KNOWN) == null);
+    Test.assert(Tracker.accuracyOf(Position.QUALITY_NOT_AVAILABLE) == null);
     return true;
 }

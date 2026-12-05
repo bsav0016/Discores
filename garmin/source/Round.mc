@@ -22,6 +22,13 @@ class Round {
     /** The time of each hole's score as last handed to the phone, so only a changed hole is sent again (0 = not sent). */
     var sent as Array<Number> = [] as Array<Number>;
 
+    /** The player agreed on the phone to track throws this round: the watch records where each throw starts, from its GPS. */
+    var track as Boolean = false;
+    /** Throws recorded so far, oldest first. Each is {"h" => hole index, "k" => kind, "at" => time} plus "la", "lo", "ac" when it has a position. */
+    var shots as Array<Dictionary> = [] as Array<Dictionary>;
+    /** How many of `shots` the phone has been given. The phone ignores one it already has, so sending again is harmless. */
+    var shotsSent as Number = 0;
+
     function initialize(courseName as String, pars as Array<Number>, startedAt as Number) {
         self.courseName = courseName;
         self.pars = pars;
@@ -73,6 +80,55 @@ class Round {
         }
     }
 
+    /** Strokes taken on the hole as the throw taps count them: every throw, penalty and missed throw, but not the holed tap. */
+    function throwsOnHole(h as Number) as Number {
+        var n = 0;
+        for (var i = 0; i < shots.size(); i++) {
+            if (shots[i]["h"] == h && !(shots[i]["k"] as String).equals("holed")) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    function isHoled(h as Number) as Boolean {
+        for (var i = 0; i < shots.size(); i++) {
+            if (shots[i]["h"] == h && (shots[i]["k"] as String).equals("holed")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Adds a throw ("throw", "penalty" or "unknown") or the holed tap ("holed"). la, lo, ac are null when there is no position. */
+    function addShot(h as Number, kind as String, la as Double?, lo as Double?, ac as Number?, at as Number) as Void {
+        var shot = { "h" => h, "k" => kind, "at" => at } as Dictionary;
+        if (la != null && lo != null) {
+            shot["la"] = la;
+            shot["lo"] = lo;
+            shot["ac"] = ac != null ? ac : 0;
+        }
+        shots.add(shot);
+    }
+
+    /** A throw was tapped: it is one more stroke on this hole. */
+    function recordThrow(h as Number, la as Double?, lo as Double?, ac as Number?, at as Number) as Void {
+        addShot(h, la != null ? "throw" : "unknown", la, lo, ac, at);
+        var next = (isScored(h) ? strokes[h] : 0) + 1;
+        strokes[h] = next > MAX_STROKES ? MAX_STROKES : next;
+        times[h] = at;
+    }
+
+    /** The disc is in the basket: the hole is scored at the throws counted (at least one) unless it was already scored. */
+    function recordHoled(h as Number, la as Double?, lo as Double?, ac as Number?, at as Number) as Void {
+        addShot(h, "holed", la, lo, ac, at);
+        if (!isScored(h)) {
+            var n = throwsOnHole(h);
+            strokes[h] = n < 1 ? 1 : n;
+            times[h] = at;
+        }
+    }
+
     /** The holes whose score the phone has not been given yet (or was given an older one). */
     function unsentHoles() as Array<Number> {
         var list = [] as Array<Number>;
@@ -84,11 +140,17 @@ class Round {
         return list;
     }
 
+    /** Throws the phone has not been given yet. */
+    function unsentShotCount() as Number {
+        return shots.size() - shotsSent;
+    }
+
     /** Forget what was sent, so every scored hole goes again (a phone that was away, or that has just started the round). */
     function resendAll() as Void {
         for (var i = 0; i < sent.size(); i++) {
             sent[i] = 0;
         }
+        shotsSent = 0;
     }
 
     function isLastHole() as Boolean {
@@ -154,7 +216,10 @@ class Round {
             "at" => startedAt,
             "id" => id,
             "times" => times,
-            "sent" => sent
+            "sent" => sent,
+            "track" => track,
+            "shots" => shots,
+            "shotsSent" => shotsSent
         };
     }
 
@@ -195,6 +260,22 @@ class Round {
             var sn = (sent instanceof Array && (sent as Array).size() == r.strokes.size()) ? (sent as Array)[i] : null;
             r.sent[i] = (sn instanceof Number && (sn as Number) >= 0) ? sn as Number : 0;
         }
+        r.track = (d["track"] == true) as Boolean;
+        var shots = d["shots"];
+        if (shots instanceof Array) {
+            var good = [] as Array<Dictionary>;
+            for (var i = 0; i < (shots as Array).size(); i++) {
+                var one = (shots as Array)[i];
+                if (one instanceof Dictionary && (one as Dictionary)["h"] instanceof Number && (one as Dictionary)["k"] instanceof String
+                    && (one as Dictionary)["at"] instanceof Number && ((one as Dictionary)["h"] as Number) >= 0
+                    && ((one as Dictionary)["h"] as Number) < r.holeCount()) {
+                    good.add(one as Dictionary);
+                }
+            }
+            r.shots = good;
+        }
+        var sentShots = d["shotsSent"];
+        r.shotsSent = (sentShots instanceof Number && (sentShots as Number) >= 0 && (sentShots as Number) <= r.shots.size()) ? sentShots as Number : 0;
         return r;
     }
 }

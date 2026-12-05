@@ -34,6 +34,26 @@ module Link {
         }
     }
 
+    class ShotListener extends Communications.ConnectionListener {
+        var round as Round;
+        var index as Number;
+
+        function initialize(round as Round, index as Number) {
+            ConnectionListener.initialize();
+            self.round = round;
+            self.index = index;
+        }
+
+        function onComplete() as Void {
+        }
+
+        function onError() as Void {
+            if (round.shotsSent > index) {
+                round.shotsSent = index;
+            }
+        }
+    }
+
     class QuietListener extends Communications.ConnectionListener {
         function initialize() {
             ConnectionListener.initialize();
@@ -57,11 +77,21 @@ module Link {
         if (!Protocol.isShared(round)) {
             return;
         }
+        flushShots(round);
         var holes = round.unsentHoles();
         for (var i = 0; i < holes.size(); i++) {
             var h = holes[i];
             round.sent[h] = round.times[h];
             transmit(Protocol.scoreMessage(round, h, round.times[h]), new SendListener(round, h));
+        }
+    }
+
+    /** Sends the throws the phone has not got yet, oldest first. A failed send takes the counter back so they all go again. */
+    function flushShots(round as Round) as Void {
+        while (round.shotsSent < round.shots.size()) {
+            var i = round.shotsSent;
+            round.shotsSent = i + 1;
+            transmit(Protocol.shotMessage(round, i), new ShotListener(round, i));
         }
     }
 

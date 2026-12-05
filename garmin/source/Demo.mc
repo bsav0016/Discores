@@ -32,6 +32,10 @@ module Demo {
         } else if (name.equals("twodigit")) {
             r = seeded(6, 6);
             r.adjust(6, 9);                           // par 4 + 9 = 13
+        } else if (name.equals("tracking")) {
+            r = seeded(6, 6);
+            r.track = true;
+            r.recordThrow(6, null, null, null, 1000);   // one throw on hole 7, so the note says MENU = holed
         } else if (name.equals("first")) {
             r = seeded(0, 0);
         } else if (name.equals("last")) {
@@ -45,7 +49,7 @@ module Demo {
         } else {
             return null;
         }
-        var hv = new HoleView(r);
+        var hv = new HoleView(r);   // (a tracking round switches the GPS on, which is fine in the simulator)
         hv.armed = armed;
         return [hv, new HoleDelegate(hv)];
     }

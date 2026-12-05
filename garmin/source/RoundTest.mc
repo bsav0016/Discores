@@ -404,3 +404,40 @@ function aTapCancelsAPendingDiscardQuestion(logger as Logger) as Boolean {
     Test.assert(s[0].armed == HoleView.NONE);
     return true;
 }
+
+(:test)
+function whileTrackingStartIsThrowAndMenuIsHoled(logger as Logger) as Boolean {
+    var s = screen();
+    s[0].round.track = true;
+    s[1].onSelect();                                    // START: a throw, not "confirm and move on"
+    Test.assertEqual(s[0].round.hole, 0);
+    Test.assertEqual(s[0].round.strokes[0], 1);
+    Test.assertEqual(s[0].round.throwsOnHole(0), 1);
+    s[1].onSelect();
+    Test.assertEqual(s[0].round.strokes[0], 2);
+    s[1].onMenu();                                      // MENU once there is a throw: holed, scored at 2, on to hole 2
+    Test.assert(s[0].round.isHoled(0));
+    Test.assertEqual(s[0].round.strokes[0], 2);
+    Test.assertEqual(s[0].round.hole, 1);
+    Test.assertEqual(s[0].round.shots.size(), 3);
+    return true;
+}
+
+(:test)
+function whileTrackingMenuStillFinishesWhenThereIsNoThrowOnTheHole(logger as Logger) as Boolean {
+    var s = screen();
+    s[0].round.track = true;
+    s[1].onMenu();                                      // no throw yet: the usual "press again to finish"
+    Test.assert(s[0].armed == HoleView.FINISH);
+    Test.assertEqual(s[0].round.shots.size(), 0);
+    return true;
+}
+
+(:test)
+function withoutTrackingStartStillConfirmsPar(logger as Logger) as Boolean {
+    var s = screen();
+    s[1].onSelect();
+    Test.assertEqual(s[0].round.shots.size(), 0);
+    Test.assertEqual(s[0].round.strokes[0], 3);
+    return true;
+}

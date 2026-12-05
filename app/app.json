@@ -65,7 +65,8 @@
         }
       ],
       "expo-web-browser",
-  "./plugins/withOptionalHardware",
+      "./plugins/withOptionalHardware",
+      "./plugins/withGarminLink",
       [
         "expo-splash-screen",
         {

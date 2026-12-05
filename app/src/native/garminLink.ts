@@ -1,0 +1,50 @@
+// The phone's end of the watch link: a thin, safe wrapper around the native Garmin module (modules/garmin-ciq). Where the
+// module is missing (Android, Expo Go, builds made before the watch link) every call does nothing and says so, so the rest of
+// the app never has to check. What messages mean is decided in src/domain/watchLink.ts; this file only carries them.
+
+import { Linking } from 'react-native';
+import GarminCiq from '../../modules/garmin-ciq';
+import { parseWatchMessage, type WatchMessage } from '../domain/watchLink';
+
+export const GARMIN_URL_SCHEME = 'discores-ciq';
+
+export type SendResult = 'sent' | 'failed' | 'no-watch' | 'unavailable';
+
+/** True when this build can talk to a watch. */
+export const watchLinkAvailable = (): boolean => GarminCiq != null;
+
+/** Starts the link and listens for Garmin Connect's return after the player chooses a watch. Returns a function that stops it. */
+export function startWatchLink(onMessage: (m: WatchMessage) => void, onStatus?: (connected: boolean) => void): () => void {
+  if (!GarminCiq) return () => {};
+  GarminCiq.start(GARMIN_URL_SCHEME);
+  const subs = [
+    GarminCiq.addListener('onMessage', (e) => {
+      const parsed = parseWatchMessage(e?.message, Math.floor(Date.now() / 1000));
+      if (parsed) onMessage(parsed);
+    }),
+    GarminCiq.addListener('onStatus', (e) => onStatus?.(!!e?.connected)),
+  ];
+  const link = Linking.addEventListener('url', ({ url }) => {
+    GarminCiq?.handleUrl(url);
+  });
+  return () => {
+    subs.forEach((s) => s.remove());
+    link.remove();
+  };
+}
+
+/** Opens Garmin Connect so the player can choose their watch. False when this build has no watch link. */
+export function chooseWatch(): boolean {
+  if (!GarminCiq) return false;
+  GarminCiq.chooseWatch();
+  return true;
+}
+
+export async function sendToWatch(message: Record<string, unknown>): Promise<SendResult> {
+  if (!GarminCiq) return 'unavailable';
+  try {
+    return await GarminCiq.send(message);
+  } catch {
+    return 'failed';
+  }
+}

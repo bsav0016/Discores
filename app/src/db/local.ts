@@ -5,6 +5,7 @@ import { holesScored, relativeToPar, totalStrokes, type ScoreMap } from '@/domai
 import type { StatRound } from '@/domain/stats';
 import type { Shot, ShotKind } from '@/domain/shots';
 import type { TrackedRound } from '@/domain/throwStats';
+import type { WatchAction, WatchRoundState } from '@/domain/watchLink';
 import type { LiveAction, LiveLocalRound } from '@/sync/live';
 import type { LocalRoundState, RestoreAction } from '@/sync/restore';
 import { migrate } from './migrations';
@@ -840,4 +841,37 @@ export async function listTrackedRounds(ownerId: string): Promise<TrackedRound[]
     if (shots.length > 0) out.push({ courseName: r.course_name, pars: JSON.parse(r.pars), shots });
   }
   return out;
+}
+
+// ------------------------------------------------------------ Garmin watch
+/**
+ * What the phone holds for the round a Garmin watch is scoring: the signed-in owner's own seat and its scores with the time
+ * each was set. Null when there is no such round. A round that is read-only here, or waiting to be deleted, has no seat to score.
+ */
+export async function getWatchRoundState(ownerId: string, roundId: string): Promise<(WatchRoundState & { live: boolean }) | null> {
+  const db = await getDb();
+  const r = await db.getFirstAsync<any>('SELECT * FROM rounds WHERE id = ? AND owner_id = ?', roundId, ownerId);
+  if (!r) return null;
+  const seat = await db.getFirstAsync<{ id: string }>('SELECT id FROM round_players WHERE round_id = ? AND user_id = ?', roundId, ownerId);
+  const rows = seat
+    ? await db.getAllAsync<{ hole_number: number; strokes: number; updated_at: string }>(
+        'SELECT hole_number, strokes, updated_at FROM scores WHERE round_player_id = ?', seat.id)
+    : [];
+  const editable = !!seat && !r.pending_delete && !(r.shared && !r.live);
+  return {
+    roundId,
+    holeCount: r.hole_count,
+    finished: r.finished_at !== null,
+    seatId: editable ? seat!.id : null,
+    scores: Object.fromEntries(rows.map((s) => [s.hole_number, { strokes: s.strokes, updatedAt: s.updated_at }])),
+    live: !!r.live,
+  };
+}
+
+/** Writes what planWatchMessages decided. A round followed from someone else is never finished from the watch. */
+export async function applyWatchActions(roundId: string, actions: WatchAction[], live: boolean): Promise<void> {
+  for (const a of actions) {
+    if (a.kind === 'score') await setScore(a.seatId, roundId, a.hole, a.strokes, a.at);
+    else if (!live) await finishRound(roundId, a.at);
+  }
 }

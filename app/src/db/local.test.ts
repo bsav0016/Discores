@@ -1,9 +1,10 @@
 import {
   GUEST_ID, createRound, deleteRound, finishPendingDelete, listDirtyRoundIds, listPendingDeleteIds, listRounds,
   listStatRounds, recordSyncFailure, markSynced, listLayouts, upsertLayout, replaceLayouts, setRoundPars, markHoleChecked, setHolePar, getSyncSource, isLayoutVerified, listPendingSuggestions, clearSuggestion, replaceSharedRounds, applyRestore, listRestoreState, setScore, wipeLocalData, finishRound, getRound,
-  addShot, listShots, setTrackShots, undoLastShot, listShotsDirtyRoundIds, listTrackedRounds, getShotsSource, markShotsSynced, restoreShots, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds,
+  addShot, listShots, setTrackShots, undoLastShot, listShotsDirtyRoundIds, listTrackedRounds, getShotsSource, markShotsSynced, restoreShots, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds, getWatchRoundState, applyWatchActions, getDb,
 } from './local';
 import { planLive, type LiveRemoteRound } from '@/sync/live';
+import { planWatchMessages } from '@/domain/watchLink';
 import { planRestore } from '@/sync/restore';
 
 // The real database code, run on Node's SQLite instead of expo-sqlite.
@@ -725,5 +726,68 @@ describe('rounds for throw statistics', () => {
     await setTrackShots('r3', true);
     await addShot('r3', 1, 'throw', spot, '2026-10-04T10:01:00Z');
     expect(await listTrackedRounds('me')).toHaveLength(0);
+  });
+});
+
+describe('Garmin watch scores', () => {
+  const ROUND = '3f2b8c1e-5d4a-4e6b-9a7c-0123456789ab';
+  const NOW = Date.parse('2026-10-04T12:00:00Z') / 1000;
+  const score = (h: number, s: number, offset: number) => ({ v: 1 as const, t: 'score' as const, r: ROUND, h, s, at: NOW + offset });
+
+  async function liveRound() {
+    await createRound({
+      id: ROUND, ownerId: 'me', layout, startedAt: '2026-10-04T10:00:00Z',
+      players: [{ id: 'seat', userId: 'me', guestName: null, name: 'You' }],
+    });
+  }
+
+  it('writes a watch score with the time the player set it, and finishes the round', async () => {
+    await liveRound();
+    const state = (await getWatchRoundState('me', ROUND))!;
+    const plan = planWatchMessages(state, [score(1, 4, -60), score(2, 3, -30), { v: 1, t: 'finish', r: ROUND, at: NOW - 10 }], NOW);
+    await applyWatchActions(ROUND, plan, state.live);
+    const round = (await getRound(ROUND))!;
+    expect(round.players[0].scores).toEqual({ 1: 4, 2: 3 });
+    expect(round.finished_at).toBe(new Date((NOW - 10) * 1000).toISOString());
+    expect(round.dirty).toBe(true);
+  });
+
+  it('never overwrites a newer phone edit with a late watch score, and a replay changes nothing', async () => {
+    await liveRound();
+    await setScore('seat', ROUND, 1, 5, new Date((NOW - 10) * 1000).toISOString());
+    const messages = [score(1, 3, -60), score(2, 4, -50)];
+    for (let i = 0; i < 2; i++) {
+      const state = (await getWatchRoundState('me', ROUND))!;
+      await applyWatchActions(ROUND, planWatchMessages(state, messages, NOW), state.live);
+    }
+    expect((await getRound(ROUND))!.players[0].scores).toEqual({ 1: 5, 2: 4 });
+  });
+
+  it('leaves a finished round and another owner\'s round alone', async () => {
+    await liveRound();
+    await finishRound(ROUND, '2026-10-04T11:00:00Z');
+    const state = (await getWatchRoundState('me', ROUND))!;
+    expect(planWatchMessages(state, [score(1, 4, -60)], NOW)).toEqual([]);
+    expect(await getWatchRoundState('someone-else', ROUND)).toBeNull();
+    expect(await getWatchRoundState('me', 'missing')).toBeNull();
+  });
+
+  it('has no seat to score in a round that is read-only here', async () => {
+    await liveRound();
+    const db = await getDb();
+    await db.runAsync('UPDATE rounds SET shared = 1 WHERE id = ?', ROUND);
+    expect((await getWatchRoundState('me', ROUND))!.seatId).toBeNull();
+  });
+
+  it('does not finish a round we only follow', async () => {
+    await liveRound();
+    const db = await getDb();
+    await db.runAsync('UPDATE rounds SET shared = 1, live = 1 WHERE id = ?', ROUND);
+    const state = (await getWatchRoundState('me', ROUND))!;
+    expect(state.live).toBe(true);
+    await applyWatchActions(ROUND, planWatchMessages(state, [score(1, 4, -60), { v: 1, t: 'finish', r: ROUND, at: NOW - 5 }], NOW), state.live);
+    const round = (await getRound(ROUND))!;
+    expect(round.players[0].scores).toEqual({ 1: 4 });
+    expect(round.finished_at).toBeNull();
   });
 });

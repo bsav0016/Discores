@@ -8,6 +8,7 @@ const BLUETOOTH_TEXT = 'Discores uses Bluetooth only to send your round to the D
 
 // Android 11 and later hide other apps unless the manifest says which ones the app looks for: ours looks for Garmin Connect.
 const GARMIN_CONNECT_PACKAGE = 'com.garmin.android.apps.connectmobile';
+const TETHERED_KEY = 'com.discores.garmin.tethered';
 
 function withGarminLink(config) {
   const withAndroid = withAndroidManifest(config, (cfg) => {
@@ -21,6 +22,15 @@ function withGarminLink(config) {
     first.package = packages;
     queries[0] = first;
     manifest.queries = queries;
+    // Only for a test build: GARMIN_TETHERED=1 makes the app talk to Garmin's watch simulator over ADB (see the Android module).
+    if (process.env.GARMIN_TETHERED === '1') {
+      const app = manifest.application?.[0];
+      if (app) {
+        const meta = (app['meta-data'] ?? []).filter((m) => m.$['android:name'] !== TETHERED_KEY);
+        meta.push({ $: { 'android:name': TETHERED_KEY, 'android:value': 'true' } });
+        app['meta-data'] = meta;
+      }
+    }
     return cfg;
   });
   return withInfoPlist(withAndroid, (cfg) => {

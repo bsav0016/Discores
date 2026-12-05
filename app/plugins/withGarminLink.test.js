@@ -48,4 +48,16 @@ describe('withGarminLink', () => {
     expect(again.queries[0].package.filter((p) => p.$['android:name'] === withGarminLink.GARMIN_CONNECT_PACKAGE)).toHaveLength(1);
     expect(runAndroid({}).queries[0].package).toHaveLength(1);
   });
+
+  test('marks the app for the watch simulator only when asked to at build time', () => {
+    const app = () => ({ application: [{}] });
+    expect(runAndroid(app()).application[0]['meta-data']).toBeUndefined();
+    process.env.GARMIN_TETHERED = '1';
+    try {
+      const meta = runAndroid(app()).application[0]['meta-data'];
+      expect(meta).toEqual([{ $: { 'android:name': 'com.discores.garmin.tethered', 'android:value': 'true' } }]);
+    } finally {
+      delete process.env.GARMIN_TETHERED;
+    }
+  });
 });

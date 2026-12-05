@@ -3,6 +3,8 @@ package expo.modules.garminciq
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
@@ -22,6 +24,7 @@ class GarminCiqModule : Module() {
   private var ready = false
   private var device: IQDevice? = null
   private var app: IQApp? = null
+  private val handler = Handler(Looper.getMainLooper())
 
   override fun definition() = ModuleDefinition {
     Name("GarminCiq")
@@ -38,6 +41,7 @@ class GarminCiqModule : Module() {
     AsyncFunction("send") { message: Map<String, Any?>, promise: Promise -> send(message, promise) }
 
     OnDestroy {
+      handler.removeCallbacksAndMessages(null)
       try {
         ciq?.shutdown(appContext.reactContext)
       } catch (_: Exception) {
@@ -74,6 +78,21 @@ class GarminCiqModule : Module() {
         ready = false
       }
     })
+    lookForWatch()
+  }
+
+  /**
+   * The watch is not always known when the SDK starts (Garmin Connect may still be connecting, or the simulator not yet attached),
+   * and messages that arrive before the module is listening to a watch are lost, including the watch's "hello". So look again every
+   * few seconds until one is found.
+   */
+  private fun lookForWatch() {
+    handler.postDelayed({
+      if (ciq != null && device == null) {
+        if (ready) pickDevice()
+        lookForWatch()
+      }
+    }, 3000)
   }
 
   /** The first watch Garmin Connect knows (a connected one if there is one). */

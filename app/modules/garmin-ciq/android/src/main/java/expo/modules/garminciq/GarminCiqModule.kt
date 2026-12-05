@@ -1,6 +1,7 @@
 package expo.modules.garminciq
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
@@ -49,7 +50,14 @@ class GarminCiqModule : Module() {
   private fun start() {
     val context = appContext.reactContext ?: return
     if (ciq != null) return
-    val sdk = ConnectIQ.getInstance(context, ConnectIQ.IQConnectType.WIRELESS)
+    // A build made for testing (GARMIN_TETHERED=1 when it was built) talks to Garmin's watch simulator over ADB instead of a real watch.
+    val tethered = try {
+      context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+        .metaData?.getBoolean("com.discores.garmin.tethered", false) == true
+    } catch (_: Exception) {
+      false
+    }
+    val sdk = ConnectIQ.getInstance(context, if (tethered) ConnectIQ.IQConnectType.TETHERED else ConnectIQ.IQConnectType.WIRELESS)
     ciq = sdk
     sdk.initialize(context, true, object : ConnectIQ.ConnectIQListener {
       override fun onSdkReady() {

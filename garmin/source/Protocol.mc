@@ -12,6 +12,7 @@ import Toybox.Lang;
 //   watch to phone  score   {"v":1,"t":"score","r":<round id>,"h":<hole, from 1>,"s":<strokes>,"at":<seconds since 1970>}
 //   watch to phone  shot    {"v":1,"t":"shot","r":<round id>,"h":<hole, from 1>,"k":"throw"|"holed"|"penalty"|"unknown","la":<degrees>,"lo":<degrees>,"ac":<metres>,"at":<seconds>}
 //                           (la, lo and ac only when the watch had a position; the phone ignores shots unless the player agreed)
+//   watch to phone  unshot  {"v":1,"t":"unshot","r":<round id>,"h":<hole, from 1>,"at":<seconds>}   (a throw tapped by mistake is taken back)
 //   watch to phone  finish  {"v":1,"t":"finish","r":<round id>,"at":<seconds since 1970>}
 //
 // The watch scores only the owner's own seat in the round the phone started; the phone decides what to keep (newest time wins).
@@ -69,6 +70,11 @@ module Protocol {
             m["ac"] = shot["ac"];
         }
         return m;
+    }
+
+    /** The throw taken at `at` on hole index `h` was a wrong tap: the phone removes it. */
+    function unshotMessage(round as Round, h as Number, at as Number) as Dictionary {
+        return { "v" => VERSION, "t" => "unshot", "r" => round.id, "h" => h + 1, "at" => at };
     }
 
     function finishMessage(round as Round, at as Number) as Dictionary {

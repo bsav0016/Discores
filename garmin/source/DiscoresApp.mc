@@ -15,6 +15,12 @@ class DiscoresApp extends Application.AppBase {
         AppBase.initialize();
     }
 
+    /** The app is closing. An activity still recording is saved rather than lost; a round resumed later starts a new one. */
+    function onStop(state as Dictionary?) as Void {
+        Recorder.save();
+        Tracker.stop();
+    }
+
     function getInitialView() as [Views] or [Views, InputDelegates] {
         listenToPhone();
         var demo = Demo.view();
@@ -43,6 +49,7 @@ class DiscoresApp extends Application.AppBase {
     function sayHello() as Void {
         Recorder.arm();
         Link.hello(RoundStore.load());
+        Link.retryPending();
     }
 
     /** A message from the phone. Only a well-formed "start" is used; anything else is ignored. */
@@ -51,9 +58,34 @@ class DiscoresApp extends Application.AppBase {
         if (incoming == null) {
             return;
         }
-        var round = Link.accept(RoundStore.load(), incoming);
+        var current = RoundStore.load();
+        var round = Link.accept(current, incoming);
         RoundStore.save(round);
         var view = new HoleView(round);
         WatchUi.switchToView(view, new HoleDelegate(view), WatchUi.SLIDE_LEFT);
+        if (round.track && round != current) {
+            // GPS on the wrist is worth a second question: the phone already asked, this one is on the watch itself
+            WatchUi.pushView(new WatchUi.Confirmation("Track throws with GPS?"), new TrackDelegate(round), WatchUi.SLIDE_UP);
+        }
+    }
+}
+
+/** The answer to "Track throws with GPS?". No turns tracking off for this round: START confirms par again and the GPS is released. */
+class TrackDelegate extends WatchUi.ConfirmationDelegate {
+    var round as Round;
+
+    function initialize(round as Round) {
+        ConfirmationDelegate.initialize();
+        self.round = round;
+    }
+
+    function onResponse(response as WatchUi.Confirm) as Boolean {
+        if (response == WatchUi.CONFIRM_NO) {
+            round.track = false;
+            RoundStore.save(round);
+            Tracker.stop();
+            WatchUi.requestUpdate();
+        }
+        return true;
     }
 }

@@ -103,11 +103,23 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // One less stroke. While tracking, if the last thing on the hole was a throw tap and the count still matches, this takes that
+    // throw back (a wrong tap), and tells the phone when it already had it.
+    private function lower() as Void {
+        var round = view.round;
+        var taken = round.track ? round.popThrow(round.hole) : null;
+        if (taken == null) {
+            round.adjust(round.hole, -1);
+        } else if (taken["sent"] == true) {
+            Link.unshot(round, taken);
+        }
+        changed();
+    }
+
     // The Down button.
     function onNextPage() as Boolean {
         view.armed = HoleView.NONE;
-        view.round.adjust(view.round.hole, -1);
-        changed();
+        lower();
         return true;
     }
 
@@ -199,8 +211,12 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         var step = Controls.hit(x, y, view.width, view.height);
         if (step != 0) {
             view.armed = HoleView.NONE;
-            view.round.adjust(view.round.hole, step);
-            changed();
+            if (step < 0) {
+                lower();
+            } else {
+                view.round.adjust(view.round.hole, step);
+                changed();
+            }
         }
     }
 

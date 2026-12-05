@@ -797,6 +797,22 @@ describe('Garmin watch scores', () => {
     expect(shots[0]).toMatchObject({ hole: 1, lat: 40.5, lng: -105.2, accuracy_m: 5, taken_at: new Date((NOW - 60) * 1000).toISOString() });
   });
 
+  it('removes a throw the watch took back, and leaves the others', async () => {
+    await liveRound();
+    await setTrackShots(ROUND, true);
+    const shot = (offset: number) =>
+      ({ v: 1 as const, t: 'shot' as const, r: ROUND, h: 1, k: 'throw' as const, la: 40.5, lo: -105.2, ac: 5, at: NOW + offset });
+    let state = (await getWatchRoundState('me', ROUND))!;
+    await applyWatchActions(ROUND, planWatchMessages(state, [shot(-60), shot(-30)], NOW), state.live);
+    expect(await listShots(ROUND)).toHaveLength(2);
+    state = (await getWatchRoundState('me', ROUND))!;
+    const back = { v: 1 as const, t: 'unshot' as const, r: ROUND, h: 1, at: NOW - 30 };
+    await applyWatchActions(ROUND, planWatchMessages(state, [back], NOW), state.live);
+    expect((await listShots(ROUND)).map((s) => s.taken_at)).toEqual([new Date((NOW - 60) * 1000).toISOString()]);
+    state = (await getWatchRoundState('me', ROUND))!;
+    expect(planWatchMessages(state, [back], NOW)).toEqual([]);            // a replay changes nothing
+  });
+
   it('does not finish a round we only follow', async () => {
     await liveRound();
     const db = await getDb();

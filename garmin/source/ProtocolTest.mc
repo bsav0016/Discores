@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Application;
 import Toybox.Position;
 import Toybox.Test;
 
@@ -6,6 +7,10 @@ import Toybox.Test;
 // tests (app/src/domain/watchLink.test.ts), so the two sides cannot drift apart without a test failing.
 
 const EXAMPLE_ID = "3f2b8c1e-5d4a-4e6b-9a7c-0123456789ab";
+
+function truthy(value as Object?) as Boolean {
+    return value instanceof Boolean && (value as Boolean);
+}
 
 function isNull(value as Object?) as Boolean {
     return value == null;
@@ -370,5 +375,83 @@ function theWatchQualityMapsToRoughMetresAndNoFixMeansNoPosition(logger as Logge
     Test.assertEqual(Tracker.accuracyOf(Position.QUALITY_POOR) as Number, 40);
     Test.assert(Tracker.accuracyOf(Position.QUALITY_LAST_KNOWN) == null);
     Test.assert(Tracker.accuracyOf(Position.QUALITY_NOT_AVAILABLE) == null);
+    return true;
+}
+
+(:test)
+function aWrongThrowTapCanBeTakenBack(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.track = true;
+    round.recordThrow(0, 40.5d, -105.2d, 5, 1800000000);
+    round.recordThrow(0, 40.5d, -105.1d, 5, 1800000030);
+    round.shotsSent = 1;                                                // the first throw reached the phone, the second did not
+    var taken = round.popThrow(0);
+    if (taken == null) {
+        return false;
+    }
+    Test.assertEqual(taken["at"] as Number, 1800000030);
+    Test.assert(!truthy(taken["sent"] as Object?));                                // never sent, so the phone needs no message
+    Test.assertEqual(round.strokes[0], 1);
+    Test.assertEqual(round.throwsOnHole(0), 1);
+    Test.assertEqual(round.shotsSent, 1);
+
+    var second = round.popThrow(0);                                     // the first one was sent: the phone must be told
+    if (second == null) {
+        return false;
+    }
+    Test.assert(truthy(second["sent"] as Object?));
+    Test.assertEqual(round.shotsSent, 0);
+    Test.assertEqual(round.strokes[0], 0);                              // unscored again
+    Test.assert(!round.isScored(0));
+    Test.assert(round.popThrow(0) == null);                             // nothing left to take back
+    return true;
+}
+
+(:test)
+function aThrowIsNotTakenBackOnceTheCountWasEditedOrTheHoleIsHoled(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.recordThrow(0, 40.5d, -105.2d, 5, 1800000000);
+    round.adjust(0, 1);                                                 // the player typed 2 strokes: the count no longer matches
+    Test.assert(round.popThrow(0) == null);
+    round.recordHoled(0, 40.5d, -105.0d, 5, 1800000060);
+    Test.assert(round.popThrow(0) == null);                             // a holed hole is corrected with the steppers
+    return true;
+}
+
+(:test)
+function anUnshotMessageNamesTheThrowByHoleAndTime(logger as Logger) as Boolean {
+    var m = Protocol.unshotMessage(sharedRound(), 4, 1800000030);
+    Test.assertEqual(m["t"] as String, "unshot");
+    Test.assertEqual(m["h"] as Number, 5);
+    Test.assertEqual(m["at"] as Number, 1800000030);
+    Test.assertEqual(m["r"] as String, EXAMPLE_ID);
+    Test.assertEqual(m.size(), 5);
+    return true;
+}
+
+(:test)
+function aSavedRoundWaitsForTheFinishToBeConfirmedThenStops(logger as Logger) as Boolean {
+    Application.Storage.clearValues();
+    Link.mute = true;
+    var round = sharedRound();
+    round.confirm(0);
+    RoundStore.finish(round);
+    Link.mute = false;
+    var first = RoundStore.savedRounds()[0] as Dictionary;
+    Test.assert(truthy(first["pending"] as Object?));
+    RoundStore.markDelivered("99999999-5d4a-4e6b-9a7c-0123456789ab");     // some other round: nothing changes
+    Test.assert(truthy((RoundStore.savedRounds()[0] as Dictionary)["pending"] as Object?));
+    RoundStore.markDelivered(EXAMPLE_ID);
+    Test.assert(!truthy((RoundStore.savedRounds()[0] as Dictionary)["pending"] as Object?));
+    return true;
+}
+
+(:test)
+function aRoundStartedOnTheWatchIsNeverWaitingForThePhone(logger as Logger) as Boolean {
+    Application.Storage.clearValues();
+    var round = newRound();
+    round.confirm(0);
+    RoundStore.finish(round);
+    Test.assert(!truthy((RoundStore.savedRounds()[0] as Dictionary)["pending"] as Object?));
     return true;
 }

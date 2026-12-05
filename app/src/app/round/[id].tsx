@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { getSeatStatus, myFriendCode, type SeatStatus } from '@/sync/social';
 import {
@@ -21,6 +21,8 @@ import { RoundParsEditor } from '@/lib/RoundParsEditor';
 import { ShotTracker } from '@/lib/ShotTracker';
 import type { Shot } from '@/domain/shots';
 import { Badge, Button, Card, colors, radius, s } from '@/lib/ui';
+import { activateWatchSync, onWatchMessage, sendRoundToWatch } from 'watch-connectivity';
+import { buildWatchContext, watchTapTarget, type WatchMessage } from '@/domain/watchSync';
 
 /** How often a round in progress with other people refreshes while its screen is open. */
 const LIVE_REFRESH_MS = 30_000;
@@ -71,6 +73,26 @@ export default function RoundScreen() {
     return () => clearInterval(timer);
   }, [watching, sync]);
 
+  // Phone -> watch (issue #147): the signed-in user's own seat only, resent whenever the round, the viewed
+  // hole, or that seat's scores change. The watch never receives anyone else's scores.
+  const mine = round?.players.find((p) => p.user_id === ownerId);
+  useEffect(() => {
+    if (!round || !mine) return;
+    activateWatchSync();
+    sendRoundToWatch(buildWatchContext(round, hole, mine.scores));
+    // mine.scores is a fresh object each reload; comparing its content (not identity) would need a deep
+    // check for no real benefit, since WatchConnectivity context updates are cheap and idempotent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round, hole, mine]);
+
+  // Watch -> phone: a ref so the one-time subscription below always calls the current render's logic
+  // without resubscribing (the handler needs `round`, `mySeat` etc., which only exist after the guard).
+  const applyWatchTap = useRef<((message: WatchMessage) => void) | undefined>(undefined);
+  useEffect(() => {
+    const sub = onWatchMessage((message) => applyWatchTap.current?.(message));
+    return () => sub.remove();
+  }, []);
+
   if (!round) return <View style={s.screen} />;
 
   const par = round.pars[hole - 1];
@@ -99,6 +121,18 @@ export default function RoundScreen() {
   // course are in the message; nothing about the other players.
   const mySeat = round.players.find((p) => p.user_id !== null && p.user_id === round.owner_id);
   const myScored = mySeat ? Object.keys(mySeat.scores).length : 0;
+
+  // A watch tap targets whichever hole the WATCH is showing, which may not be the hole displayed here on
+  // the phone right now — watchTapTarget returns that hole directly rather than going through `bump`
+  // (which always applies to this screen's own `hole` state).
+  applyWatchTap.current = (message) => {
+    const target = mySeat && watchTapTarget(message, { roundId: round!.id, canEditSeat: editable(mySeat.user_id) });
+    if (!target) return;
+    const next = clampStrokes(target.strokes);
+    const now = new Date().toISOString();
+    (round!.live ? setLiveScore(round!.id, target.hole, next, now) : setScore(mySeat!.id, round!.id, target.hole, next, now))
+      .then(() => { void reload(); pushSoon(); });
+  };
   const hasGuests = round.players.some((p) => p.user_id === null);
   // Throw tracking is for the person scoring the round, in their own seat only. Everyone else's score is still typed in with the steppers.
   const canTrackThrows = round.owner_id === ownerId && !round.shared && !round.live && !finished;

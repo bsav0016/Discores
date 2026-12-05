@@ -48,7 +48,7 @@ export function useGarminWatch(ownerId: string | null, round: WatchRound | null,
       chooseWatch();
       Alert.alert('Choose your watch', 'Garmin Connect opens so you can pick your watch. Come back to Discores afterwards and tap Start on watch again.');
     } else {
-      Alert.alert('Could not reach your watch', 'Check that it is nearby, that Bluetooth is on, and that the Discores watch app is installed.');
+      Alert.alert('Could not reach your watch', 'Check that it is nearby, that Bluetooth is on, and that the Discores watch app is installed and open.');
     }
   }, [round]);
 

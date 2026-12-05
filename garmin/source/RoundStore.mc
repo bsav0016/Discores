@@ -15,6 +15,7 @@ module RoundStore {
     }
 
     function save(round as Round) as Void {
+        Link.flush(round);
         Application.Storage.setValue(ROUND, round.toDict() as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
     }
 
@@ -27,6 +28,7 @@ module RoundStore {
      * round with no scored hole is not kept at all.
      */
     function finish(round as Round) as Void {
+        Link.finish(round);
         if (round.scoredCount() > 0) {
             var all = savedRounds();
             all.add(round.toDict());

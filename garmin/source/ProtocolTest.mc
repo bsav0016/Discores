@@ -176,3 +176,79 @@ function aRoundSavedBeforeThePhoneLinkStillLoads(logger as Logger) as Boolean {
     Test.assertEqual(back.id, "");
     return true;
 }
+
+(:test)
+function aHoleScoredOnTheWatchWaitsToBeSentUntilTheNextFlush(logger as Logger) as Boolean {
+    var round = sharedRound();
+    Test.assertEqual(round.unsentHoles().size(), 0);
+    round.adjust(0, 1);                                  // hole 1 touched
+    round.confirm(1);                                    // hole 2 confirmed at par
+    Test.assert(sameNumbers(round.unsentHoles(), [0, 1] as Array<Number>));
+    round.sent[0] = round.times[0];                      // hole 1 was sent
+    Test.assert(sameNumbers(round.unsentHoles(), [1] as Array<Number>));
+    round.resendAll();
+    Test.assert(sameNumbers(round.unsentHoles(), [0, 1] as Array<Number>));
+    return true;
+}
+
+(:test)
+function aChangedHoleIsSentAgainWithTheNewTime(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.confirm(0);
+    round.sent[0] = round.times[0];
+    round.times[0] = round.times[0] + 5;                 // changed later
+    Test.assert(sameNumbers(round.unsentHoles(), [0] as Array<Number>));
+    return true;
+}
+
+(:test)
+function timesAndSentSurviveBeingSaved(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.confirm(2);
+    round.sent[2] = round.times[2];
+    var back = Round.fromDict(round.toDict());
+    if (back == null) {
+        return false;
+    }
+    Test.assertEqual(back.times[2], round.times[2]);
+    Test.assertEqual(back.sent[2], round.sent[2]);
+    Test.assertEqual(back.unsentHoles().size(), 0);
+    return true;
+}
+
+(:test)
+function aRoundSavedBeforeScoresHadTimesGetsTheStartTime(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.strokes[1] = 4;
+    var d = round.toDict();
+    d.remove("times");
+    d.remove("sent");
+    var back = Round.fromDict(d);
+    if (back == null) {
+        return false;
+    }
+    Test.assertEqual(back.times[1], 1000);               // the round's start
+    Test.assertEqual(back.times[0], 0);
+    Test.assertEqual(back.sent[1], 0);
+    return true;
+}
+
+(:test)
+function theSameRoundFromThePhoneKeepsTheScoresInHand(logger as Logger) as Boolean {
+    var current = sharedRound();
+    current.confirm(0);
+    var again = Protocol.parseStart(startMessage(), 1800000000);
+    if (again == null) {
+        return false;
+    }
+    Test.assert(Link.accept(current, again) == current);
+    var other = startMessage();
+    other["r"] = "99999999-5d4a-4e6b-9a7c-0123456789ab";
+    var different = Protocol.parseStart(other, 1800000000);
+    if (different == null) {
+        return false;
+    }
+    Test.assert(Link.accept(current, different) == different);
+    Test.assert(Link.accept(null, again) == again);
+    return true;
+}

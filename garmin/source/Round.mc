@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Time;
 
 // One round being scored on the watch. Pure data and arithmetic: no drawing and no storage, so it can be unit tested.
 //
@@ -16,6 +17,11 @@ class Round {
     /** The phone's id for this round (a uuid), or "" for a round started on the watch itself, which is not shared with the phone. */
     var id as String = "";
 
+    /** When each hole's score was last set (seconds since 1970, 0 while unscored). The phone keeps the newest. */
+    var times as Array<Number> = [] as Array<Number>;
+    /** The time of each hole's score as last handed to the phone, so only a changed hole is sent again (0 = not sent). */
+    var sent as Array<Number> = [] as Array<Number>;
+
     function initialize(courseName as String, pars as Array<Number>, startedAt as Number) {
         self.courseName = courseName;
         self.pars = pars;
@@ -24,6 +30,8 @@ class Round {
         self.strokes = [] as Array<Number>;
         for (var i = 0; i < pars.size(); i++) {
             self.strokes.add(0);
+            self.times.add(0);
+            self.sent.add(0);
         }
     }
 
@@ -54,12 +62,32 @@ class Round {
             next = MAX_STROKES;
         }
         strokes[h] = next;
+        times[h] = Time.now().value();
     }
 
     /** START on a hole that has not been touched records par; a scored hole is left as it is. */
     function confirm(h as Number) as Void {
         if (!isScored(h)) {
             strokes[h] = pars[h];
+            times[h] = Time.now().value();
+        }
+    }
+
+    /** The holes whose score the phone has not been given yet (or was given an older one). */
+    function unsentHoles() as Array<Number> {
+        var list = [] as Array<Number>;
+        for (var i = 0; i < strokes.size(); i++) {
+            if (strokes[i] > 0 && times[i] != sent[i]) {
+                list.add(i);
+            }
+        }
+        return list;
+    }
+
+    /** Forget what was sent, so every scored hole goes again (a phone that was away, or that has just started the round). */
+    function resendAll() as Void {
+        for (var i = 0; i < sent.size(); i++) {
+            sent[i] = 0;
         }
     }
 
@@ -124,7 +152,9 @@ class Round {
             "strokes" => strokes,
             "hole" => hole,
             "at" => startedAt,
-            "id" => id
+            "id" => id,
+            "times" => times,
+            "sent" => sent
         };
     }
 
@@ -156,6 +186,15 @@ class Round {
         // rounds saved before the phone link existed have no id
         var id = d["id"];
         r.id = id instanceof String ? id as String : "";
+        // rounds saved before scores carried a time: treat each scored hole as set when the round began
+        var times = d["times"];
+        var sent = d["sent"];
+        for (var i = 0; i < r.strokes.size(); i++) {
+            var t = (times instanceof Array && (times as Array).size() == r.strokes.size()) ? (times as Array)[i] : null;
+            r.times[i] = (t instanceof Number && (t as Number) >= 0) ? t as Number : (r.strokes[i] > 0 ? r.startedAt : 0);
+            var sn = (sent instanceof Array && (sent as Array).size() == r.strokes.size()) ? (sent as Array)[i] : null;
+            r.sent[i] = (sn instanceof Number && (sn as Number) >= 0) ? sn as Number : 0;
+        }
         return r;
     }
 }

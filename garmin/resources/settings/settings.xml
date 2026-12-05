@@ -1,0 +1,7 @@
+<resources>
+    <settings>
+        <setting propertyKey="@Properties.RecordActivity" title="@Strings.RecordActivityTitle">
+            <settingConfig type="boolean"/>
+        </setting>
+    </settings>
+</resources>

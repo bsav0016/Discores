@@ -248,6 +248,16 @@ export default function RoundScreen() {
           disabled={hole === round.hole_count} />
       </View>
 
+      {round.watch_done_at && !finished && (
+        <View style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.brandSoft }}>
+          <Ionicons name="watch-outline" size={22} color={colors.brandDark} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[s.h2, { fontSize: 15 }]}>Your watch finished this round</Text>
+            <Text style={s.muted}>Check the scores and throws, fix anything that is wrong, then tap Finish round.</Text>
+          </View>
+        </View>
+      )}
+
       {banner && (
         <View style={{ flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.brandSoft }}>
           <Ionicons name="radio" size={22} color={colors.brandDark} />
@@ -323,7 +333,7 @@ export default function RoundScreen() {
 
       {!finished && !round.live && (
         <Button title={complete ? 'Finish round' : 'Finish round (some holes unscored)'} onPress={finish}
-          variant={complete ? 'primary' : 'ghost'} style={{ marginTop: 12 }} />
+          variant={complete || round.watch_done_at ? 'primary' : 'ghost'} style={{ marginTop: 12 }} />
       )}
       {finished && (
         <View style={{ alignItems: 'center', marginTop: 12, gap: 8 }}>

@@ -41,3 +41,7 @@ yarn-error.*
 /android
 
 .env
+
+# Gradle output of the local Android module
+/modules/garmin-ciq/android/build
+/modules/garmin-ciq/android/.gradle

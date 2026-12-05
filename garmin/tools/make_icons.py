@@ -40,7 +40,7 @@ def write(path: str, size: int) -> None:
 
 
 write("resources/drawables/launcher_icon.png", 40)
-for size in (54, 60, 62, 65):
+for size in (30, 35, 54, 60, 62, 65):
     write(f"resources-icon{size}/drawables/launcher_icon.png", size)
     with open(f"resources-icon{size}/drawables/drawables.xml", "w", encoding="utf-8", newline="\n") as f:
         f.write('<drawables>\n    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>\n</drawables>\n')

@@ -31,13 +31,31 @@ module RoundStore {
         Link.finish(round);
         if (round.scoredCount() > 0) {
             var all = savedRounds();
-            all.add(round.toDict());
+            var d = round.toDict();
+            d["pending"] = Protocol.isShared(round);       // until the phone confirms it has the finish
+            all.add(d);
             while (all.size() > MAX_SAVED) {
                 all.remove(all[0]);
             }
             Application.Storage.setValue(SAVED, all as Array<Application.Storage.ValueType>);
         }
         clear();
+    }
+
+    /** The phone has the finish of this round: stop sending it again. */
+    function markDelivered(id as String) as Void {
+        var all = savedRounds();
+        var changed = false;
+        for (var i = 0; i < all.size(); i++) {
+            var d = all[i];
+            if (d instanceof Dictionary && id.equals((d as Dictionary)["id"] as Object?) && (d as Dictionary)["pending"] == true) {
+                (d as Dictionary)["pending"] = false;
+                changed = true;
+            }
+        }
+        if (changed) {
+            Application.Storage.setValue(SAVED, all as Array<Application.Storage.ValueType>);
+        }
     }
 
     function savedRounds() as Array {

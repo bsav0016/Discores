@@ -862,6 +862,10 @@ export async function getWatchRoundState(ownerId: string, roundId: string): Prom
   const editable = !!seat && !r.pending_delete && !(r.shared && !r.live);
   const shotRows = await db.getAllAsync<{ hole_number: number; last: string }>(
     'SELECT hole_number, MAX(taken_at) AS last FROM shots WHERE round_id = ? GROUP BY hole_number', roundId);
+  const everyShot = await db.getAllAsync<{ hole_number: number; taken_at: string }>(
+    'SELECT hole_number, taken_at FROM shots WHERE round_id = ?', roundId);
+  const allShotAt: Record<number, string[]> = {};
+  for (const x of everyShot) (allShotAt[x.hole_number] ??= []).push(x.taken_at);
   return {
     roundId,
     holeCount: r.hole_count,
@@ -870,6 +874,7 @@ export async function getWatchRoundState(ownerId: string, roundId: string): Prom
     scores: Object.fromEntries(rows.map((s) => [s.hole_number, { strokes: s.strokes, updatedAt: s.updated_at }])),
     trackShots: !!r.track_shots,
     lastShotAt: Object.fromEntries(shotRows.map((x) => [x.hole_number, x.last])),
+    allShotAt,
     live: !!r.live,
   };
 }
@@ -882,6 +887,7 @@ export async function applyWatchActions(roundId: string, actions: WatchAction[],
   for (const a of actions) {
     if (a.kind === 'score') await setScore(a.seatId, roundId, a.hole, a.strokes, a.at);
     else if (a.kind === 'shot') await addShot(roundId, a.hole, a.shotKind, a.position, a.at);
+    else if (a.kind === 'unshot') await removeShotAt(roundId, a.hole, a.at);
     else if (!live) await markWatchDone(roundId, a.at);
   }
 }
@@ -890,4 +896,11 @@ export async function applyWatchActions(roundId: string, actions: WatchAction[],
 export async function markWatchDone(roundId: string, at: string): Promise<void> {
   const db = await getDb();
   await db.runAsync('UPDATE rounds SET watch_done_at = COALESCE(watch_done_at, ?) WHERE id = ? AND finished_at IS NULL', at, roundId);
+}
+
+/** Removes the throw taken at this time on this hole (taken back on the watch). Nothing happens if there is none. */
+export async function removeShotAt(roundId: string, hole: number, takenAt: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM shots WHERE round_id = ? AND hole_number = ? AND taken_at = ?', roundId, hole, takenAt);
+  await db.runAsync('UPDATE rounds SET shots_dirty = shots_dirty + 1 WHERE id = ?', roundId);
 }

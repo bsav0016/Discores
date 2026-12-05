@@ -73,7 +73,8 @@
           "imageWidth": 200,
           "backgroundColor": "#f3f5ef"
         }
-      ]
+      ],
+      "@bacons/apple-targets"
     ],
     "scheme": "discores",
     "experiments": {

@@ -82,6 +82,7 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function changed() as Void {
+        Recorder.begin(view.round);
         RoundStore.save(view.round);
         WatchUi.requestUpdate();
     }
@@ -106,7 +107,9 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
     function onSelect() as Boolean {
         view.armed = HoleView.NONE;
         var round = view.round;
+        Recorder.begin(round);
         round.confirm(round.hole);
+        Recorder.holeDone();
         if (round.isLastHole()) {
             RoundStore.save(round);
             var summary = new SummaryView(round);
@@ -127,6 +130,7 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
             changed();
         } else if (view.armed == HoleView.DISCARD) {
             RoundStore.clear();
+            Recorder.discard();
             WatchUi.switchToView(new StartView(null), new StartDelegate(), WatchUi.SLIDE_RIGHT);
         } else {
             view.armed = HoleView.DISCARD;

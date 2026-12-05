@@ -1,5 +1,6 @@
 <strings>
     <string id="AppName">Discores</string>
+    <string id="RecordActivityTitle">Record the round as a Garmin activity</string>
     <!-- Debug screenshots only (tools/screenshot.ps1 overrides this); "none" in every real build. -->
     <string id="DemoState">none</string>
 </strings>

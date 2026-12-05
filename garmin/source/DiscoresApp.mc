@@ -41,6 +41,7 @@ class DiscoresApp extends Application.AppBase {
 
     /** Said a moment after the app opens (not at once: the app settles first, and the simulator stalls on a send during start-up). */
     function sayHello() as Void {
+        Recorder.arm();
         Link.hello(RoundStore.load());
     }
 

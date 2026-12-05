@@ -1,13 +1,29 @@
 // What iOS needs before the app may talk to Garmin Connect and a Garmin watch (Garmin's Connect IQ Mobile SDK rules):
 // a web-link scheme of our own for Garmin Connect to return to, permission to ask whether Garmin Connect is installed,
 // and the Bluetooth usage message. Bluetooth is used only to message the Discores watch app.
-const { withInfoPlist } = require('expo/config-plugins');
+const { withAndroidManifest, withInfoPlist } = require('expo/config-plugins');
 
 const URL_SCHEME = 'discores-ciq';
 const BLUETOOTH_TEXT = 'Discores uses Bluetooth only to send your round to the Discores app on your Garmin watch and to receive the scores you enter there.';
 
+// Android 11 and later hide other apps unless the manifest says which ones the app looks for: ours looks for Garmin Connect.
+const GARMIN_CONNECT_PACKAGE = 'com.garmin.android.apps.connectmobile';
+
 function withGarminLink(config) {
-  return withInfoPlist(config, (cfg) => {
+  const withAndroid = withAndroidManifest(config, (cfg) => {
+    const manifest = cfg.modResults.manifest;
+    const queries = manifest.queries ?? [{}];
+    const first = queries[0] ?? {};
+    const packages = first.package ?? [];
+    if (!packages.some((p) => p.$['android:name'] === GARMIN_CONNECT_PACKAGE)) {
+      packages.push({ $: { 'android:name': GARMIN_CONNECT_PACKAGE } });
+    }
+    first.package = packages;
+    queries[0] = first;
+    manifest.queries = queries;
+    return cfg;
+  });
+  return withInfoPlist(withAndroid, (cfg) => {
     const plist = cfg.modResults;
     const types = (plist.CFBundleURLTypes || []).filter((t) => !(t.CFBundleURLSchemes || []).includes(URL_SCHEME));
     plist.CFBundleURLTypes = [...types, { CFBundleURLName: 'com.discores.app.garmin', CFBundleURLSchemes: [URL_SCHEME] }];
@@ -21,3 +37,4 @@ function withGarminLink(config) {
 
 module.exports = withGarminLink;
 module.exports.URL_SCHEME = URL_SCHEME;
+module.exports.GARMIN_CONNECT_PACKAGE = GARMIN_CONNECT_PACKAGE;

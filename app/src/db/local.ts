@@ -82,6 +82,8 @@ export type RoundRow = {
   owner_name: string | null;
   /** The player turned on throw tracking for this round (local only). */
   track_shots: boolean;
+  /** When a Garmin watch said the round is done (local only). The round is finished on the phone, after a review. */
+  watch_done_at: string | null;
   /** Why the latest sync of this round failed, if it did. */
   sync_error: { kind: 'offline' | 'rejected'; message: string; at: string } | null;
 };
@@ -872,11 +874,20 @@ export async function getWatchRoundState(ownerId: string, roundId: string): Prom
   };
 }
 
-/** Writes what planWatchMessages decided. A round followed from someone else is never finished from the watch. */
+/**
+ * Writes what planWatchMessages decided. The watch's "finish" does not finish the round: it only notes that the watch is done, so
+ * the player can check the scores and throws on the phone (a finished round cannot be edited) and finish it there.
+ */
 export async function applyWatchActions(roundId: string, actions: WatchAction[], live: boolean): Promise<void> {
   for (const a of actions) {
     if (a.kind === 'score') await setScore(a.seatId, roundId, a.hole, a.strokes, a.at);
     else if (a.kind === 'shot') await addShot(roundId, a.hole, a.shotKind, a.position, a.at);
-    else if (!live) await finishRound(roundId, a.at);
+    else if (!live) await markWatchDone(roundId, a.at);
   }
+}
+
+/** Notes that the watch finished the round (the first time wins). The round itself stays open for review on the phone. */
+export async function markWatchDone(roundId: string, at: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE rounds SET watch_done_at = COALESCE(watch_done_at, ?) WHERE id = ? AND finished_at IS NULL', at, roundId);
 }

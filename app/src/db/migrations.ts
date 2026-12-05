@@ -136,6 +136,13 @@ export const MIGRATIONS: Migration[] = [
     // so a change made while a push is in flight is not lost: the push clears it only if the number is still the one it sent.
     up: (db) => addColumnIfMissing(db, 'rounds', 'shots_dirty', 'INTEGER NOT NULL DEFAULT 0'),
   },
+  {
+    version: 11,
+    name: 'the watch says a round is done',
+    // watch_done_at: when a Garmin watch reported the round finished (local only, never synced). The round is NOT finished
+    // by it: the player reviews the scores and throws on the phone first and finishes it there.
+    up: (db) => addColumnIfMissing(db, 'rounds', 'watch_done_at', 'TEXT'),
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

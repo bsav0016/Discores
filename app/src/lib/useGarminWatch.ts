@@ -41,14 +41,13 @@ export function useGarminWatch(ownerId: string | null, round: WatchRound | null,
 
   /** Asked every round, and "No" unless the player says yes: the watch then records where each throw starts, from its GPS. */
   const askToTrack = useCallback((): Promise<boolean> => {
-    if (round?.track_shots) return Promise.resolve(true); // already agreed for this round on the phone
     return new Promise((resolve) => {
       Alert.alert(
-        'Track your throws on the watch?',
-        'Your watch reads its position when you tap Throw and Holed, to measure how far each throw goes. The positions are saved with the round like throws tracked on the phone: private to you.',
+        'Open Discores on your watch first',
+        'First open the Discores app on your watch. Then, to measure each throw, your watch reads its position when you tap Throw and Holed. The positions are saved with the round like throws tracked on the phone: private to you.',
         [
-          { text: 'No', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Yes, track throws', onPress: () => resolve(true) },
+          { text: 'Start, no throw tracking', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Start and track throws', onPress: () => resolve(true) },
         ],
         { cancelable: true, onDismiss: () => resolve(false) },
       );

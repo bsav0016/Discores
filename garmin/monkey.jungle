@@ -1,1 +1,15 @@
 project.manifest = manifest.xml
+
+# Devices whose launcher icon is not 40 px use the icon in a resources-iconNN folder (made by tools/make_icons.py).
+instinct2s.resourcePath = $(instinct2s.resourcePath);resources-icon54
+fenix843mm.resourcePath = $(fenix843mm.resourcePath);resources-icon60
+epix2.resourcePath = $(epix2.resourcePath);resources-icon60
+epix2pro42mm.resourcePath = $(epix2pro42mm.resourcePath);resources-icon60
+epix2pro47mm.resourcePath = $(epix2pro47mm.resourcePath);resources-icon60
+epix2pro51mm.resourcePath = $(epix2pro51mm.resourcePath);resources-icon60
+instinct2.resourcePath = $(instinct2.resourcePath);resources-icon62
+instinct2x.resourcePath = $(instinct2x.resourcePath);resources-icon62
+fenix847mm.resourcePath = $(fenix847mm.resourcePath);resources-icon65
+fenix8pro47mm.resourcePath = $(fenix8pro47mm.resourcePath);resources-icon65
+fr965.resourcePath = $(fr965.resourcePath);resources-icon65
+fr970.resourcePath = $(fr970.resourcePath);resources-icon65

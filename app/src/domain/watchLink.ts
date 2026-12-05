@@ -13,26 +13,32 @@ import { MAX_HOLES, MAX_PAR, MIN_HOLES, MIN_PAR } from './pars';
 export const PROTOCOL_VERSION = 1;
 
 /** Phone to watch: begin scoring this round. The watch scores only the owner's own seat. */
-export type StartMessage = { v: 1; t: 'start'; r: string; c: string; p: number[] };
+export type StartMessage = { v: 1; t: 'start'; r: string; c: string; p: number[]; x: 0 | 1 };
 
 /** Watch to phone: "I am here", sent when the link comes up. `r` is the round the watch is scoring, or null. */
 export type HelloMessage = { v: 1; t: 'hello'; r: string | null };
 /** Watch to phone: the strokes for one hole, with the time (seconds since 1970) the player set them. */
 export type ScoreMessage = { v: 1; t: 'score'; r: string; h: number; s: number; at: number };
+/** Where the player stood for one throw, read from the watch's GPS at the moment they tapped Throw or Holed. */
+export type WatchShotKind = 'throw' | 'holed' | 'penalty' | 'unknown';
+export type ShotMessage = { v: 1; t: 'shot'; r: string; h: number; k: WatchShotKind; la: number | null; lo: number | null; ac: number | null; at: number };
 /** Watch to phone: the round is over. */
 export type FinishMessage = { v: 1; t: 'finish'; r: string; at: number };
 
-export type WatchMessage = HelloMessage | ScoreMessage | FinishMessage;
+export type WatchMessage = HelloMessage | ScoreMessage | FinishMessage | ShotMessage;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The oldest time a watch message may carry (the start of 2020): anything earlier means the watch clock was never set. */
 const EARLIEST_AT = 1_577_836_800;
 /** How far ahead of the phone's clock a watch's time may be before the message is refused. */
 const MAX_AHEAD_SECONDS = 24 * 60 * 60;
+/** A position this uncertain is no use for measuring a throw, so the message is refused. */
+const MAX_ACCURACY_M = 10_000;
 /** The watch screen is small, so a course name is cut to this many characters. */
 export const WATCH_NAME_LENGTH = 30;
 
 const isInt = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x);
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /** What a watch message holds, or null when it is not a message of ours or any field is wrong. Never throws. */
@@ -51,6 +57,17 @@ export function parseWatchMessage(raw: unknown, nowSeconds: number): WatchMessag
       if (!validTime(at)) return null;
       return { v: 1, t: 'score', r, h, s, at };
     }
+    case 'shot': {
+      const { r, h, k, la, lo, ac, at } = raw;
+      if (typeof r !== 'string' || !UUID.test(r) || !isInt(h) || h < 1 || h > MAX_HOLES || !validTime(at)) return null;
+      if (k !== 'throw' && k !== 'holed' && k !== 'penalty' && k !== 'unknown') return null;
+      if (k === 'penalty' || k === 'unknown') return { v: 1, t: 'shot', r, h, k, la: null, lo: null, ac: null, at };
+      // a throw or the holed tap is only worth keeping with a real position
+      if (!isNum(la) || la < -90 || la > 90 || !isNum(lo) || lo < -180 || lo > 180) return null;
+      const accuracy = ac === null || ac === undefined ? null : isNum(ac) && ac >= 0 && ac <= MAX_ACCURACY_M ? ac : undefined;
+      if (accuracy === undefined) return null;
+      return { v: 1, t: 'shot', r, h, k, la, lo, ac: accuracy, at };
+    }
     case 'finish': {
       const { r, at } = raw;
       if (typeof r !== 'string' || !UUID.test(r) || !validTime(at)) return null;
@@ -62,12 +79,12 @@ export function parseWatchMessage(raw: unknown, nowSeconds: number): WatchMessag
 }
 
 /** The message that starts a round on the watch, or null when the round cannot be shown there. */
-export function buildStartMessage(round: { id: string; courseName: string; pars: number[] }): StartMessage | null {
+export function buildStartMessage(round: { id: string; courseName: string; pars: number[]; trackThrows?: boolean }): StartMessage | null {
   if (!UUID.test(round.id)) return null;
   if (round.pars.length < MIN_HOLES || round.pars.length > MAX_HOLES) return null;
   if (round.pars.some((p) => !isInt(p) || p < MIN_PAR || p > MAX_PAR)) return null;
   const name = round.courseName.replace(/\s+/g, ' ').trim().slice(0, WATCH_NAME_LENGTH).trim();
-  return { v: 1, t: 'start', r: round.id, c: name || 'Round', p: [...round.pars] };
+  return { v: 1, t: 'start', r: round.id, c: name || 'Round', p: [...round.pars], x: round.trackThrows ? 1 : 0 };
 }
 
 /** What the phone has for the round a watch message is about. */
@@ -79,10 +96,15 @@ export type WatchRoundState = {
   seatId: string | null;
   /** The scores on that seat, by hole, with when each was last set (ISO). */
   scores: Record<number, { strokes: number; updatedAt: string }>;
+  /** The player agreed on the phone to track throws this round. Without it, throw positions from the watch are ignored. */
+  trackShots: boolean;
+  /** The time (ISO) of the newest throw already stored for each hole. */
+  lastShotAt: Record<number, string>;
 };
 
 export type WatchAction =
   | { kind: 'score'; seatId: string; hole: number; strokes: number; at: string }
+  | { kind: 'shot'; hole: number; shotKind: WatchShotKind; position: { lat: number; lng: number; accuracy: number | null } | null; at: string }
   | { kind: 'finish'; at: string };
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -110,6 +132,24 @@ export function planWatchMessages(state: WatchRoundState, messages: WatchMessage
     }
   }
   const actions: WatchAction[] = [];
+  if (state.trackShots) {
+    // Oldest first, and only throws newer than the newest already stored for the hole: a repeat, or a late one that would
+    // land out of order and spoil a throw's length, changes nothing.
+    const shots = messages
+      .filter((m): m is ShotMessage => m.t === 'shot' && m.r === state.roundId && m.h <= state.holeCount)
+      .sort((a, b) => a.at - b.at);
+    const newestKept = new Map<number, number>();
+    for (const m of shots) {
+      const stored = state.lastShotAt[m.h] ? Date.parse(state.lastShotAt[m.h]) / 1000 : -Infinity;
+      const at = Math.min(m.at, nowSeconds);
+      if (Math.max(stored, newestKept.get(m.h) ?? -Infinity) >= at) continue;
+      newestKept.set(m.h, at);
+      actions.push({
+        kind: 'shot', hole: m.h, shotKind: m.k, at: iso(at),
+        position: m.la === null || m.lo === null ? null : { lat: m.la, lng: m.lo, accuracy: m.ac },
+      });
+    }
+  }
   for (const [hole, m] of [...newest.entries()].sort((a, b) => a[0] - b[0])) {
     const at = Math.min(m.at, nowSeconds);
     const existing = state.scores[hole];

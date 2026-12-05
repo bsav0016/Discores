@@ -779,6 +779,24 @@ describe('Garmin watch scores', () => {
     expect((await getWatchRoundState('me', ROUND))!.seatId).toBeNull();
   });
 
+  it('stores throws from the watch only when throw tracking was agreed, once, in order, with their times', async () => {
+    await liveRound();
+    const shot = (k: 'throw' | 'holed', offset: number) =>
+      ({ v: 1 as const, t: 'shot' as const, r: ROUND, h: 1, k, la: 40.5, lo: -105.2, ac: 5, at: NOW + offset });
+    const messages = [shot('holed', -10), shot('throw', -60)];
+    let state = (await getWatchRoundState('me', ROUND))!;
+    expect(planWatchMessages(state, messages, NOW)).toEqual([]);          // not agreed: nothing is stored
+
+    await setTrackShots(ROUND, true);
+    for (let i = 0; i < 2; i++) {                                         // the second pass is a replay
+      state = (await getWatchRoundState('me', ROUND))!;
+      await applyWatchActions(ROUND, planWatchMessages(state, messages, NOW), state.live);
+    }
+    const shots = await listShots(ROUND);
+    expect(shots.map((s) => s.kind)).toEqual(['throw', 'holed']);
+    expect(shots[0]).toMatchObject({ hole: 1, lat: 40.5, lng: -105.2, accuracy_m: 5, taken_at: new Date((NOW - 60) * 1000).toISOString() });
+  });
+
   it('does not finish a round we only follow', async () => {
     await liveRound();
     const db = await getDb();

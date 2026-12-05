@@ -858,12 +858,16 @@ export async function getWatchRoundState(ownerId: string, roundId: string): Prom
         'SELECT hole_number, strokes, updated_at FROM scores WHERE round_player_id = ?', seat.id)
     : [];
   const editable = !!seat && !r.pending_delete && !(r.shared && !r.live);
+  const shotRows = await db.getAllAsync<{ hole_number: number; last: string }>(
+    'SELECT hole_number, MAX(taken_at) AS last FROM shots WHERE round_id = ? GROUP BY hole_number', roundId);
   return {
     roundId,
     holeCount: r.hole_count,
     finished: r.finished_at !== null,
     seatId: editable ? seat!.id : null,
     scores: Object.fromEntries(rows.map((s) => [s.hole_number, { strokes: s.strokes, updatedAt: s.updated_at }])),
+    trackShots: !!r.track_shots,
+    lastShotAt: Object.fromEntries(shotRows.map((x) => [x.hole_number, x.last])),
     live: !!r.live,
   };
 }
@@ -872,6 +876,7 @@ export async function getWatchRoundState(ownerId: string, roundId: string): Prom
 export async function applyWatchActions(roundId: string, actions: WatchAction[], live: boolean): Promise<void> {
   for (const a of actions) {
     if (a.kind === 'score') await setScore(a.seatId, roundId, a.hole, a.strokes, a.at);
+    else if (a.kind === 'shot') await addShot(roundId, a.hole, a.shotKind, a.position, a.at);
     else if (!live) await finishRound(roundId, a.at);
   }
 }

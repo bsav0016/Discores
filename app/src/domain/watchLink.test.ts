@@ -21,6 +21,8 @@ const state = (over: Partial<WatchRoundState> = {}): WatchRoundState => ({
   finished: false,
   seatId: 'seat-1',
   scores: {},
+  trackShots: false,
+  lastShotAt: {},
   ...over,
 });
 
@@ -76,11 +78,37 @@ describe('parseWatchMessage', () => {
   });
 });
 
+describe('parseWatchMessage: shot', () => {
+  const shot = (over: Record<string, unknown> = {}) => ({ v: 1, t: 'shot', r: ROUND, h: 3, k: 'throw', la: 40.5, lo: -105.2, ac: 6.5, at: at(-5), ...over });
+
+  it('accepts a throw with a position, and a penalty or missed throw without one', () => {
+    expect(parseWatchMessage(shot(), NOW)).toEqual(shot());
+    expect(parseWatchMessage(shot({ k: 'holed', ac: null }), NOW)).toMatchObject({ k: 'holed', ac: null });
+    expect(parseWatchMessage(shot({ k: 'penalty', la: 91, lo: 999, ac: 'x' }), NOW)).toEqual(shot({ k: 'penalty', la: null, lo: null, ac: null }));
+    expect(parseWatchMessage(shot({ k: 'unknown', la: undefined, lo: undefined, ac: undefined }), NOW)).toMatchObject({ k: 'unknown', la: null });
+  });
+
+  it('refuses a throw or holed tap without a real position, and any other field that is wrong', () => {
+    for (const bad of [
+      { la: null }, { lo: null }, { la: 91 }, { la: -91 }, { lo: 181 }, { lo: -181 }, { la: NaN }, { la: '40' }, { ac: -1 }, { ac: 20000 }, { ac: '5' },
+      { k: 'drive' }, { k: undefined }, { h: 0 }, { h: 37 }, { h: 1.5 }, { r: 'nope' }, { at: 1000 }, { at: at(3 * 24 * 3600) },
+    ]) {
+      expect(parseWatchMessage(shot(bad), NOW)).toBeNull();
+    }
+    expect(parseWatchMessage(shot({ k: 'holed', la: null }), NOW)).toBeNull();
+  });
+});
+
 describe('buildStartMessage', () => {
   const round = { id: ROUND, courseName: 'Maple Hill', pars: [3, 3, 4] };
 
   it('carries the round id, the course name and the pars', () => {
-    expect(buildStartMessage(round)).toEqual({ v: 1, t: 'start', r: ROUND, c: 'Maple Hill', p: [3, 3, 4] });
+    expect(buildStartMessage(round)).toEqual({ v: 1, t: 'start', r: ROUND, c: 'Maple Hill', p: [3, 3, 4], x: 0 });
+  });
+
+  it('says whether the player agreed to track throws, off unless asked for', () => {
+    expect(buildStartMessage({ ...round, trackThrows: true })?.x).toBe(1);
+    expect(buildStartMessage({ ...round, trackThrows: false })?.x).toBe(0);
   });
 
   it('shortens a long name for the small screen and tidies spaces', () => {
@@ -107,6 +135,40 @@ describe('buildStartMessage', () => {
     expect(buildStartMessage({ ...round, pars: [3, 0, 4] })).toBeNull();
     expect(buildStartMessage({ ...round, pars: [3, 16, 4] })).toBeNull();
     expect(buildStartMessage({ ...round, pars: [3, 2.5, 4] })).toBeNull();
+  });
+});
+
+describe('planWatchMessages: shots', () => {
+  const shot = (h: number, when: number, k: 'throw' | 'holed' = 'throw', r = ROUND) =>
+    ({ v: 1, t: 'shot', r, h, k, la: 40.5, lo: -105.2, ac: 5, at: when }) as const;
+  const tracking = (over: Partial<WatchRoundState> = {}) => state({ trackShots: true, ...over });
+
+  it('ignores throw positions unless the player agreed to track throws on the phone', () => {
+    expect(planWatchMessages(state(), [shot(1, at(-10))], NOW)).toEqual([]);
+  });
+
+  it('turns throws into actions, oldest first, with the time they were taken', () => {
+    const plan = planWatchMessages(tracking(), [shot(1, at(-5), 'holed'), shot(1, at(-50))], NOW);
+    expect(plan).toEqual([
+      { kind: 'shot', hole: 1, shotKind: 'throw', position: { lat: 40.5, lng: -105.2, accuracy: 5 }, at: iso(at(-50)) },
+      { kind: 'shot', hole: 1, shotKind: 'holed', position: { lat: 40.5, lng: -105.2, accuracy: 5 }, at: iso(at(-5)) },
+    ]);
+  });
+
+  it('skips a throw that is already stored or older than the newest one stored (so a replay changes nothing)', () => {
+    const lastShotAt = { 1: iso(at(-30)) };
+    expect(planWatchMessages(tracking({ lastShotAt }), [shot(1, at(-30)), shot(1, at(-60))], NOW)).toEqual([]);
+    expect(planWatchMessages(tracking({ lastShotAt }), [shot(1, at(-20)), shot(2, at(-60))], NOW)).toHaveLength(2);
+  });
+
+  it('ignores another round, a hole past the end, and a finished round', () => {
+    expect(planWatchMessages(tracking(), [shot(1, at(-5), 'throw', OTHER), shot(19, at(-5))], NOW)).toEqual([]);
+    expect(planWatchMessages(tracking({ finished: true }), [shot(1, at(-5))], NOW)).toEqual([]);
+  });
+
+  it('holds a throw time ahead of the phone clock back to the phone clock', () => {
+    const plan = planWatchMessages(tracking(), [shot(1, at(1800))], NOW);
+    expect(plan[0]).toMatchObject({ at: iso(NOW) });
   });
 });
 

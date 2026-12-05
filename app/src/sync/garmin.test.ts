@@ -5,7 +5,7 @@ const round = { id: ROUND, course_name: 'Maple Hill', pars: [3, 3, 4], finished_
 
 describe('startMessageFor', () => {
   it('describes an unfinished round of our own', () => {
-    expect(startMessageFor(round)).toEqual({ v: 1, t: 'start', r: ROUND, c: 'Maple Hill', p: [3, 3, 4] });
+    expect(startMessageFor(round)).toEqual({ v: 1, t: 'start', r: ROUND, c: 'Maple Hill', p: [3, 3, 4], x: 0 });
   });
 
   it('sends nothing for a finished round, a round we only follow, or one shared with us', () => {
@@ -16,5 +16,14 @@ describe('startMessageFor', () => {
 
   it('sends nothing when the round id is not a uuid (a round from a very old version)', () => {
     expect(startMessageFor({ ...round, id: 'r1' })).toBeNull();
+  });
+});
+
+describe('startMessageFor: throws', () => {
+  it('asks the watch to track throws only when the player said yes', () => {
+    expect(startMessageFor(round)?.x).toBe(0);
+    expect(startMessageFor(round, true)?.x).toBe(1);
+    expect(startMessageFor({ ...round, track_shots: true })?.x).toBe(1);
+    expect(startMessageFor({ ...round, track_shots: true }, false)?.x).toBe(0);
   });
 });

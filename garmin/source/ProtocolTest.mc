@@ -1,0 +1,178 @@
+import Toybox.Lang;
+import Toybox.Test;
+
+// Tests for Protocol: the messages between the watch and the phone. The example round id and times are the same as in the phone's
+// tests (app/src/domain/watchLink.test.ts), so the two sides cannot drift apart without a test failing.
+
+const EXAMPLE_ID = "3f2b8c1e-5d4a-4e6b-9a7c-0123456789ab";
+
+function isNull(value as Object?) as Boolean {
+    return value == null;
+}
+
+function startMessage() as Dictionary {
+    return { "v" => 1, "t" => "start", "r" => EXAMPLE_ID, "c" => "Maple Hill", "p" => [3, 3, 4] };
+}
+
+function sharedRound() as Round {
+    var round = new Round("Maple Hill", [3, 3, 4, 3, 5, 3, 4] as Array<Number>, 1000);
+    round.id = EXAMPLE_ID;
+    return round;
+}
+
+(:test)
+function aRoundIdIsAUuid(logger as Logger) as Boolean {
+    Test.assert(Protocol.isRoundId(EXAMPLE_ID));
+    Test.assert(Protocol.isRoundId("3F2B8C1E-5D4A-4E6B-9A7C-0123456789AB"));   // upper case is fine
+    Test.assert(!Protocol.isRoundId(""));
+    Test.assert(!Protocol.isRoundId("abc"));
+    Test.assert(!Protocol.isRoundId(EXAMPLE_ID + "x"));                        // too long
+    Test.assert(!Protocol.isRoundId("3f2b8c1e-5d4a-4e6b-9a7c-0123456789a"));   // too short
+    Test.assert(!Protocol.isRoundId("3f2b8c1e5-d4a-4e6b-9a7c-0123456789ab"));  // dash in the wrong place
+    Test.assert(!Protocol.isRoundId("3f2b8c1e-5d4a-4e6b-9a7c-0123456789ag"));  // not a hex digit
+    Test.assert(!Protocol.isRoundId(5));
+    Test.assert(!Protocol.isRoundId(null));
+    return true;
+}
+
+(:test)
+function aScoreMessageCarriesTheHoleFromOneAndTheStrokes(logger as Logger) as Boolean {
+    var round = sharedRound();
+    round.strokes[6] = 4;
+    var m = Protocol.scoreMessage(round, 6, 1799999995);
+    Test.assertEqual(m["v"] as Number, 1);
+    Test.assertEqual(m["t"] as String, "score");
+    Test.assertEqual(m["r"] as String, EXAMPLE_ID);
+    Test.assertEqual(m["h"] as Number, 7);                       // hole index 6 is hole 7 on the phone
+    Test.assertEqual(m["s"] as Number, 4);
+    Test.assertEqual(m["at"] as Number, 1799999995);
+    Test.assertEqual(m.size(), 6);                     // nothing else goes over the air
+    return true;
+}
+
+(:test)
+function aFinishMessageNamesTheRoundAndTheTime(logger as Logger) as Boolean {
+    var m = Protocol.finishMessage(sharedRound(), 1799999995);
+    Test.assertEqual(m["v"] as Number, 1);
+    Test.assertEqual(m["t"] as String, "finish");
+    Test.assertEqual(m["r"] as String, EXAMPLE_ID);
+    Test.assertEqual(m["at"] as Number, 1799999995);
+    Test.assertEqual(m.size(), 4);
+    return true;
+}
+
+(:test)
+function aHelloNamesTheRoundOnlyWhenThePhoneKnowsIt(logger as Logger) as Boolean {
+    Test.assertEqual(Protocol.helloMessage(sharedRound())["r"] as String, EXAMPLE_ID);
+    Test.assert(isNull(Protocol.helloMessage(null)["r"] as Object?));
+    Test.assert(isNull(Protocol.helloMessage(newRound())["r"] as Object?));   // a round started on the watch is not shared
+    Test.assertEqual(Protocol.helloMessage(null)["t"] as String, "hello");
+    Test.assertEqual(Protocol.helloMessage(null)["v"] as Number, 1);
+    return true;
+}
+
+(:test)
+function onlyARoundFromThePhoneIsShared(logger as Logger) as Boolean {
+    Test.assert(Protocol.isShared(sharedRound()));
+    Test.assert(!Protocol.isShared(newRound()));
+    return true;
+}
+
+(:test)
+function aStartMessageBecomesARound(logger as Logger) as Boolean {
+    var round = Protocol.parseStart(startMessage(), 1800000000);
+    if (round == null) {
+        return false;
+    }
+    Test.assertEqual(round.id, EXAMPLE_ID);
+    Test.assertEqual(round.courseName, "Maple Hill");
+    Test.assert(sameNumbers(round.pars, [3, 3, 4] as Array<Number>));
+    Test.assertEqual(round.startedAt, 1800000000);
+    Test.assertEqual(round.hole, 0);
+    Test.assertEqual(round.scoredCount(), 0);
+    return true;
+}
+
+(:test)
+function aBadStartMessageIsRefused(logger as Logger) as Boolean {
+    Test.assert(Protocol.parseStart(null, 1) == null);
+    Test.assert(Protocol.parseStart("start", 1) == null);
+    Test.assert(Protocol.parseStart([1, 2], 1) == null);
+    Test.assert(Protocol.parseStart({} as Dictionary, 1) == null);
+
+    var m = startMessage();
+    m["v"] = 2;
+    Test.assert(Protocol.parseStart(m, 1) == null);                    // another version
+
+    m = startMessage();
+    m["t"] = "score";
+    Test.assert(Protocol.parseStart(m, 1) == null);                    // the watch never accepts its own message types
+
+    m = startMessage();
+    m["r"] = "not-a-uuid";
+    Test.assert(Protocol.parseStart(m, 1) == null);
+
+    m = startMessage();
+    m["c"] = "";
+    Test.assert(Protocol.parseStart(m, 1) == null);                    // no name
+
+    m = startMessage();
+    m["c"] = "0123456789012345678901234567890123456789X";              // 41 characters
+    Test.assert(Protocol.parseStart(m, 1) == null);
+
+    m = startMessage();
+    m["c"] = 7;
+    Test.assert(Protocol.parseStart(m, 1) == null);
+
+    m = startMessage();
+    m["p"] = [] as Array<Number>;
+    Test.assert(Protocol.parseStart(m, 1) == null);                    // no holes
+
+    m = startMessage();
+    var tooMany = [] as Array<Number>;
+    for (var i = 0; i < 37; i++) {
+        tooMany.add(3);
+    }
+    m["p"] = tooMany;
+    Test.assert(Protocol.parseStart(m, 1) == null);
+
+    m = startMessage();
+    m["p"] = [3, 0, 4] as Array<Number>;                               // par 0
+    Test.assert(Protocol.parseStart(m, 1) == null);
+
+    m = startMessage();
+    m["p"] = [3, 16, 4] as Array<Number>;                              // par 16
+    Test.assert(Protocol.parseStart(m, 1) == null);
+
+    m = startMessage();
+    m["p"] = [3, "4", 4];                                              // a par that is not a number
+    Test.assert(Protocol.parseStart(m, 1) == null);
+
+    m = startMessage();
+    m["p"] = 5;
+    Test.assert(Protocol.parseStart(m, 1) == null);
+    return true;
+}
+
+(:test)
+function theRoundIdSurvivesBeingSavedOnTheWatch(logger as Logger) as Boolean {
+    var round = sharedRound();
+    var back = Round.fromDict(round.toDict());
+    if (back == null) {
+        return false;
+    }
+    Test.assertEqual(back.id, EXAMPLE_ID);
+    return true;
+}
+
+(:test)
+function aRoundSavedBeforeThePhoneLinkStillLoads(logger as Logger) as Boolean {
+    var d = newRound().toDict();
+    d.remove("id");                                                    // how an older version of the app saved it
+    var back = Round.fromDict(d);
+    if (back == null) {
+        return false;
+    }
+    Test.assertEqual(back.id, "");
+    return true;
+}

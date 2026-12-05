@@ -13,6 +13,8 @@ class Round {
     var strokes as Array<Number>;
     var hole as Number;        // 0-based index of the hole being scored
     var startedAt as Number;   // seconds since 1970
+    /** The phone's id for this round (a uuid), or "" for a round started on the watch itself, which is not shared with the phone. */
+    var id as String = "";
 
     function initialize(courseName as String, pars as Array<Number>, startedAt as Number) {
         self.courseName = courseName;
@@ -121,7 +123,8 @@ class Round {
             "pars" => pars,
             "strokes" => strokes,
             "hole" => hole,
-            "at" => startedAt
+            "at" => startedAt,
+            "id" => id
         };
     }
 
@@ -150,6 +153,9 @@ class Round {
         var r = new Round(course as String, pars as Array<Number>, at as Number);
         r.strokes = strokes as Array<Number>;
         r.hole = hole as Number;
+        // rounds saved before the phone link existed have no id
+        var id = d["id"];
+        r.id = id instanceof String ? id as String : "";
         return r;
     }
 }

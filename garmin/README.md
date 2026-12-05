@@ -2,7 +2,7 @@
 
 A native Garmin watch app, written in Monkey C. It is separate from the Expo app in `app/` and will be published to the Connect IQ Store (not Google Play, not Wear OS).
 
-**Status: stage 3, the scoring screens, working offline.** You can start a round on a sample course, score each hole, finish and save it. It builds for 22 devices (Fenix 7 and 8, Epix 2, Forerunner 965 and 970, Instinct 2, vivoactive 4 and 4S). There is no phone link yet and no Garmin activity yet. The plan, decisions and risks are in [DESIGN.md](DESIGN.md); progress is tracked in issue #146.
+**Status: stage 3, the scoring screens, working offline.** You can start a round on a sample course, score each hole, finish and save it. It builds for 22 devices and already knows the messages it will exchange with the phone (not connected yet) (Fenix 7 and 8, Epix 2, Forerunner 965 and 970, Instinct 2, vivoactive 4 and 4S). There is no phone link yet and no Garmin activity yet. The plan, decisions and risks are in [DESIGN.md](DESIGN.md); progress is tracked in issue #146.
 
 ## Using it
 
@@ -65,6 +65,7 @@ A release build leaves out the debug-only code, so it is the one to use on a wat
 - `monkey.jungle`: build configuration; devices whose launcher icon is not 40 px point at a `resources-iconNN` folder
 - `source/Round.mc`: the scoring model (pure arithmetic, unit tested); `RoundStore.mc`: what is kept on the watch
 - `source/StartView.mc`, `HoleView.mc`, `SummaryView.mc`: the three screens and their button handling; `Layout.mc`: drawing helpers
+- `source/Protocol.mc`: the messages between the watch and the phone (the phone's side is `app/src/domain/watchLink.ts`)
 - `source/Controls.mc`: which watches need the on-screen - and + buttons, and where those buttons are (pure, unit tested)
 - `source/SampleCourse.mc`: a fixed course for now; the phone will send the real one
 - `source/Demo.mc`: debug-only, opens on a chosen screen for `screenshot.ps1`; release builds leave it out

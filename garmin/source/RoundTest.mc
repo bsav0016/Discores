@@ -5,6 +5,22 @@ import Toybox.WatchUi;
 
 // Unit tests for Round and RoundStore. They are compiled only into a test build (.\build.ps1 -Test) and run in the simulator.
 
+/**
+ * True if the two lists hold the same numbers in the same order. (Test.assertEqual on two arrays asks whether they are the same
+ * object, not whether they hold the same things, so a test that used it could not fail when a copy went wrong.)
+ */
+function sameNumbers(a as Array<Number>, b as Array<Number>) as Boolean {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (var i = 0; i < a.size(); i++) {
+        if (a[i] != b[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function newRound() as Round {
     return new Round("Test Course", [3, 4, 5] as Array<Number>, 1000);
 }
@@ -97,8 +113,8 @@ function aSavedRoundComesBackTheSame(logger as Logger) as Boolean {
         return false;
     }
     Test.assertEqual(back.courseName, "Test Course");
-    Test.assertEqual(back.pars, r.pars);
-    Test.assertEqual(back.strokes, r.strokes);
+    Test.assert(sameNumbers(back.pars, r.pars));
+    Test.assert(sameNumbers(back.strokes, r.strokes));
     Test.assertEqual(back.hole, 1);
     Test.assertEqual(back.startedAt, 1000);
     return true;
@@ -293,12 +309,11 @@ function menuOnceOnlyAsksAtFirst(logger as Logger) as Boolean {
 function touchNeverChangesAScore(logger as Logger) as Boolean {
     var s = screen();
     s[0].touchMode = false;                    // a watch with Up and Down buttons
-    var before = s[0].round.toDict();
     Test.assert(s[1].onTap(null as ClickEvent));
     Test.assert(s[1].onSwipe(null as SwipeEvent));
     Test.assertEqual(s[0].round.strokes[0], 0);
     Test.assertEqual(s[0].round.hole, 0);
-    Test.assertEqual(s[0].round.strokes, before["strokes"] as Array<Number>);
+    Test.assertEqual(s[0].round.scoredCount(), 0);
     return true;
 }
 

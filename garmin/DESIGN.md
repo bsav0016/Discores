@@ -25,13 +25,13 @@ The watch app and the Discores app exchange small messages through Garmin's Conn
 
 | Direction | Message | Meaning |
 | --- | --- | --- |
-| phone to watch | `startRound` | round id, course name, hole count, pars, "track throws" answer |
-| watch to phone | `score` | hole, strokes, time. Idempotent: the same hole sent twice is the same score |
+| phone to watch | `start` | round id `r`, course name `c` (cut to 30 characters), pars `p` (the hole count is their number); a "track throws" answer is added in stage 7 |
+| watch to phone | `score` | round id `r`, hole `h` (from 1), strokes `s`, time `at` (seconds since 1970). Idempotent: the same hole sent twice is the same score |
 | watch to phone | `shot` | hole, sequence, kind, latitude, longitude, accuracy, time (only if "Track throws" is on) |
-| watch to phone | `finish` | the round is over |
-| both | `hello` / `state` | after a reconnect, the watch sends every score it holds; the newest time wins per hole |
+| watch to phone | `finish` | round id `r`, time `at`: the round is over |
+| watch to phone | `hello` | round id `r` (or null): sent when the link comes up; the watch then re-sends every score it holds |
 
-The phone writes these into its own local database through the functions the app already has, so syncing, live rounds, friend sharing and stats work unchanged. The watch never holds a login or token. It only scores the owner's own seat.
+Every message also carries `"v":1`, the protocol version, so either side can refuse a version it does not know. The phone checks each field of a message from the watch before using it (a round id must be a uuid, a hole 1 to 36, strokes 1 to 30, a time not before 2020 or more than a day ahead), ignores a message about another round or a finished round, and keeps only the newest score per hole, never overwriting a newer score made on the phone, so a retry from the watch changes nothing. The phone writes these into its own local database through the functions the app already has, so syncing, live rounds, friend sharing and stats work unchanged. The watch never holds a login or token. It only scores the owner's own seat.
 
 **The watch is the keeper while it is playing.** Messages can be lost or arrive late (phone app closed, out of range). The watch keeps a queue and re-sends everything on the next `hello`.
 
@@ -49,7 +49,7 @@ When on, START becomes "Throw" and records the watch's position at the start of 
 2. All 20 target devices (done, #144/#145).
 3. **Watch screens, offline.** A sample course, the three screens above, saved to the watch on every change, unit tests, checked on round, button-only and Instinct screens.
 4. **Phone bridge spike.** An Expo native module around Garmin's Android and iOS SDKs, a development build, and a round trip with the watch app. Android first (the simulator can stand in for a watch), iOS on a real watch.
-5. **Messages.** `startRound`, `score`, `finish`, `hello`; the phone writes to its local database.
+5. **Messages.** `start`, `score`, `finish`, `hello`; the phone writes to its local database. **The contract and the phone's rules for it are already written and tested on both sides** (`app/src/domain/watchLink.ts`, `garmin/source/Protocol.mc`); what is left is the transport (stage 4) and wiring it to the database and the screens.
 6. **Garmin activity.** Session start, a lap per hole, save or discard.
 7. **Throw tracking.**
 8. **Polish, Store submission.** Needs your Garmin developer account.

@@ -8,7 +8,9 @@ import Toybox.WatchUi;
 //   Down  -1 stroke        BACK   previous hole; on hole 1, press twice to discard the round
 //   MENU  press twice to finish the round early
 //
-// Touch does nothing on purpose: a swipe or tap on the wrist must never change a score. The buttons do everything.
+// On a watch with Up and Down buttons, touch does nothing on purpose: a swipe or tap on the wrist must never change a score.
+// On a touch watch without them (the vivoactive and Venu lines) two big on-screen buttons, - and +, change the strokes
+// (see Controls.mc); everything else, including moving on, is still the START and BACK buttons.
 class HoleView extends WatchUi.View {
     enum Armed {
         NONE,
@@ -19,16 +21,24 @@ class HoleView extends WatchUi.View {
     var round as Round;
     /** Set after the first press of BACK on hole 1 or of MENU; the second press does the thing. Any other key clears it. */
     var armed as Armed = NONE;
+    /** True on a touch watch with no Up/Down buttons: the - and + buttons are drawn and respond to a tap. */
+    var touchMode as Boolean;
+    /** The screen size at the last draw, which is where a tap is matched to a button. */
+    var width as Number = 0;
+    var height as Number = 0;
 
     function initialize(round as Round) {
         View.initialize();
         self.round = round;
+        self.touchMode = Controls.needsTouch();
     }
 
     function onUpdate(dc as Dc) as Void {
         Layout.clear(dc);
         var w = dc.getWidth();
         var h = dc.getHeight();
+        width = w;
+        height = h;
         var hole = round.hole;
         var scored = round.isScored(hole);
 
@@ -38,6 +48,11 @@ class HoleView extends WatchUi.View {
         // The number: white once it is a real score, gray while it is only the par showing (white on the monochrome Instinct).
         dc.setColor(scored ? Graphics.COLOR_WHITE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         Layout.centered(dc, w / 2, h * 0.47, Layout.numberFont(dc), round.shown(hole).toString());
+
+        if (touchMode) {
+            Layout.roundButton(dc, w * Controls.BUTTON_X, h * Controls.BUTTON_Y, w * Controls.DRAW_RADIUS, false);
+            Layout.roundButton(dc, w * (1 - Controls.BUTTON_X), h * Controls.BUTTON_Y, w * Controls.DRAW_RADIUS, true);
+        }
 
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         Layout.centered(dc, w / 2, h * 0.71, Layout.labelFont(dc), "Par " + round.parOf(hole));
@@ -134,9 +149,22 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // Touch is ignored (see the note on HoleView).
+    // A tap changes a score only on a touch watch with no Up/Down buttons, and only on the - or + button (see HoleView).
     function onTap(evt as ClickEvent) as Boolean {
+        if (view.touchMode) {
+            var at = evt.getCoordinates();
+            tapAt(at[0], at[1]);
+        }
         return true;
+    }
+
+    function tapAt(x as Numeric, y as Numeric) as Void {
+        var step = Controls.hit(x, y, view.width, view.height);
+        if (step != 0) {
+            view.armed = HoleView.NONE;
+            view.round.adjust(view.round.hole, step);
+            changed();
+        }
     }
 
     function onSwipe(evt as SwipeEvent) as Boolean {

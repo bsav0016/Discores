@@ -6,6 +6,7 @@ Builds the Discores Garmin watch app with the Connect IQ SDK, can run it in the 
   .\build.ps1 -Device fenix7pro  build for another device in the manifest
   .\build.ps1 -All               build for every device in the manifest, and fail if any one fails
   .\build.ps1 -Test              build a test build, run the unit tests in the simulator, and fail on any FAIL
+  .\build.ps1 -Release -Device vivoactive4   build the file to copy onto a real watch (bin\release\Discores-vivoactive4.prg)
 
 Needs: the Connect IQ SDK (installed with the SDK Manager), Java 17+ on PATH or in JAVA_HOME,
 and a developer key. The key is NOT in this repo; set CIQ_DEVELOPER_KEY to its path.
@@ -16,6 +17,7 @@ param(
     [string]$Device = "fenix7",
     [switch]$All,
     [switch]$Test,
+    [switch]$Release,
     [switch]$Run,
     [string]$Jungle = "monkey.jungle",
     [string]$Output = ""
@@ -101,6 +103,15 @@ try {
         Write-Host "$passed passed, $failedTests failed, $errored errors"
         if ($passed -eq 0) { throw "No tests ran." }
         if ($failedTests -gt 0 -or $errored -gt 0) { throw "$($failedTests + $errored) test(s) failed." }
+        return
+    }
+
+    if ($Release) {
+        # a release build leaves out the debug-only code (Demo.mc) and the debug data, so it is the one to put on a watch
+        New-Item -ItemType Directory -Force bin\release | Out-Null
+        $prg = "bin\release\Discores-$Device.prg"
+        if (-not (Build-One $Device $prg @("-r"))) { throw "Release build failed." }
+        Write-Host "Built $PSScriptRoot\$prg"
         return
     }
 

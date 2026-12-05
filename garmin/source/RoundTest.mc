@@ -292,6 +292,7 @@ function menuOnceOnlyAsksAtFirst(logger as Logger) as Boolean {
 (:test)
 function touchNeverChangesAScore(logger as Logger) as Boolean {
     var s = screen();
+    s[0].touchMode = false;                    // a watch with Up and Down buttons
     var before = s[0].round.toDict();
     Test.assert(s[1].onTap(null as ClickEvent));
     Test.assert(s[1].onSwipe(null as SwipeEvent));
@@ -310,5 +311,81 @@ function theLastHoleIsReachedAndScoredLikeAnyOther(logger as Logger) as Boolean 
     Test.assertEqual(s[0].round.hole, 2);
     Test.assert(s[0].round.isLastHole());
     Test.assertEqual(s[0].round.scoredCount(), 2);
+    return true;
+}
+
+// The - and + buttons of a touch watch with no Up/Down buttons (the vivoactive line).
+
+(:test)
+function theMinusAndPlusButtonsAreWhereTheyAreDrawn(logger as Logger) as Boolean {
+    Test.assertEqual(Controls.hit(42, 122, 260, 260), -1);    // centre of -
+    Test.assertEqual(Controls.hit(218, 122, 260, 260), 1);    // centre of +
+    Test.assertEqual(Controls.hit(130, 122, 260, 260), 0);    // the number between them is not a button
+    Test.assertEqual(Controls.hit(42, 10, 260, 260), 0);      // nor is the top of the screen
+    Test.assertEqual(Controls.hit(130, 240, 260, 260), 0);    // nor the bottom
+    return true;
+}
+
+(:test)
+function theTapTargetsAreBiggerThanTheDrawnButtons(logger as Logger) as Boolean {
+    // drawn radius is 11% of the width (29 px on 260); a tap up to 17% (44 px) away still counts
+    Test.assertEqual(Controls.hit(42 + 40, 122, 260, 260), -1);
+    Test.assertEqual(Controls.hit(218 - 40, 122, 260, 260), 1);
+    Test.assertEqual(Controls.hit(42 + 50, 122, 260, 260), 0);
+    Test.assertEqual(Controls.hit(42, 122 + 50, 260, 260), 0);
+    return true;
+}
+
+(:test)
+function theTapTargetsScaleWithTheScreen(logger as Logger) as Boolean {
+    Test.assertEqual(Controls.hit(35, 102, 218, 218), -1);    // the same places on a 218 px screen
+    Test.assertEqual(Controls.hit(183, 102, 218, 218), 1);
+    Test.assertEqual(Controls.hit(109, 102, 218, 218), 0);
+    return true;
+}
+
+(:test)
+function tappingPlusAndMinusChangesTheScoreOnATouchWatch(logger as Logger) as Boolean {
+    var s = screen();
+    s[0].touchMode = true;
+    s[0].width = 260;
+    s[0].height = 260;
+    s[1].tapAt(218, 122);                                      // +
+    Test.assertEqual(s[0].round.strokes[0], 4);                // par 3, one up
+    s[1].tapAt(42, 122);                                       // -
+    s[1].tapAt(42, 122);
+    Test.assertEqual(s[0].round.strokes[0], 2);
+    var saved = RoundStore.load();
+    if (saved == null) {
+        return false;
+    }
+    Test.assertEqual(saved.strokes[0], 2);                     // saved like any other change
+    return true;
+}
+
+(:test)
+function aTapAnywhereElseDoesNothingOnATouchWatch(logger as Logger) as Boolean {
+    var s = screen();
+    s[0].touchMode = true;
+    s[0].width = 260;
+    s[0].height = 260;
+    s[1].tapAt(130, 122);                                      // on the number
+    s[1].tapAt(130, 30);                                       // on the title
+    s[1].tapAt(130, 230);                                      // at the bottom
+    Test.assertEqual(s[0].round.strokes[0], 0);
+    Test.assertEqual(s[0].round.hole, 0);
+    return true;
+}
+
+(:test)
+function aTapCancelsAPendingDiscardQuestion(logger as Logger) as Boolean {
+    var s = screen();
+    s[0].touchMode = true;
+    s[0].width = 260;
+    s[0].height = 260;
+    s[1].onBack();
+    Test.assert(s[0].armed == HoleView.DISCARD);
+    s[1].tapAt(218, 122);
+    Test.assert(s[0].armed == HoleView.NONE);
     return true;
 }

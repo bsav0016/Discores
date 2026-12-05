@@ -8,7 +8,7 @@ Decisions taken 2026-12-05: the watch talks to the **Discores phone app** (a pho
 2. **Hole screen (used all round).** "Hole 7/18", a big stroke number, "Par 3", and under it "+2 thru 6". Up adds a stroke, Down removes one, both starting from par. START confirms the hole and moves on; BACK returns to the previous hole. A hole nobody has scored yet shows its par and the hint "START = par", so an unplayed hole is never recorded by accident.
 3. **Summary.** Total, vs par, holes scored. START saves; BACK goes back to edit.
 
-Every target watch has physical buttons (the Instinct has no touchscreen), so everything works without a touchscreen; touch watches also accept tap and swipe.
+**Two kinds of watch.** Fenix, Epix, Forerunner and Instinct have Up and Down buttons, so touch is ignored there (a stray swipe must never change a score). The vivoactive and Venu lines have only Start and Back, so on those the app (detecting this at run time) shows two big on-screen buttons, - and +, either side of the stroke number. Only those two buttons respond to touch; moving on is still START and going back is BACK, so a stray touch cannot skip a hole or discard a round.
 
 ## Choosing the course
 
@@ -60,7 +60,7 @@ When on, START becomes "Throw" and records the watch's position at the start of 
 2. **Garmin Connect on the phone.** Garmin's iOS SDK uses a URL scheme to select a device, and the Android SDK has depended on the Garmin Connect app. Players must have it installed (almost all Garmin owners do). To verify in stage 4.
 3. **Messaging during an activity.** One developer reports that recording an activity on an Instinct 2 dropped a phone connection. That report was about Garmin's separate Health SDK, so it does not prove our messaging breaks, but it must be tested on a real watch in stage 6. The watch's own queue makes a drop survivable.
 4. **Other activity quirks reported by developers:** newer watches (Fenix 8, Forerunner 570) apply auto-pause to app-recorded sessions, which makes gaps in a walking-pace track; a passcode lock can end a watch app that has an active recording; an invalid sport or sub-sport can crash on a device, so it must be checked per watch.
-5. **No watch in the simulator for iOS.** Android can use the Connect IQ simulator's ADB link. iOS needs a real watch.
+5. **No watch in the simulator for iOS.** Android can use the Connect IQ simulator's ADB link. iOS needs a real watch. The owner has a **vivoactive 4 and an iPhone**, so that pair is the real test setup for stages 4 to 6. The vivoactive 4 is a 2019 watch (Garmin software level 3.3), older than the Fenix 7 and Forerunner 965, so activity recording and phone messaging must be checked on it specifically.
 6. **Store review and licence.** Garmin's SDK licence applies; we use our own private module, not a redistributed wrapper.
 
 ## Testing

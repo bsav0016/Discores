@@ -13,3 +13,5 @@ fenix847mm.resourcePath = $(fenix847mm.resourcePath);resources-icon65
 fenix8pro47mm.resourcePath = $(fenix8pro47mm.resourcePath);resources-icon65
 fr965.resourcePath = $(fr965.resourcePath);resources-icon65
 fr970.resourcePath = $(fr970.resourcePath);resources-icon65
+vivoactive4.resourcePath = $(vivoactive4.resourcePath);resources-icon35
+vivoactive4s.resourcePath = $(vivoactive4s.resourcePath);resources-icon30

@@ -42,6 +42,24 @@ module Layout {
         return [dc.getWidth() / 2, dc.getHeight() * 0.13];
     }
 
+    /**
+     * A filled round button with a thick - or + drawn as lines (a font's hyphen is too small to hit or read at a glance),
+     * used for the stroke buttons on touch watches.
+     */
+    function roundButton(dc as Dc, x as Numeric, y as Numeric, radius as Numeric, plus as Boolean) as Void {
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y, radius);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        var arm = (radius * 0.5).toNumber();
+        var thickness = (radius * 0.2).toNumber();
+        dc.setPenWidth(thickness < 3 ? 3 : thickness);
+        dc.drawLine(x - arm, y, x + arm, y);
+        if (plus) {
+            dc.drawLine(x, y - arm, x, y + arm);
+        }
+        dc.setPenWidth(1);
+    }
+
     function clear(dc as Dc) as Void {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();

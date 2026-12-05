@@ -51,7 +51,7 @@ When on, START becomes "Throw" and records the watch's position at the start of 
 4. **Phone bridge spike.** An Expo native module around Garmin's Android and iOS SDKs, a development build, and a round trip with the watch app. Android first (the simulator can stand in for a watch), iOS on a real watch.
 5. **Messages.** `start`, `score`, `finish`, `hello`; the phone writes to its local database. **The contract and the phone's rules for it are already written and tested on both sides** (`app/src/domain/watchLink.ts`, `garmin/source/Protocol.mc`); what is left is the transport (stage 4) and wiring it to the database and the screens.
 6. **Garmin activity.** Session start, a lap per hole, save or discard. **Done (Recorder.mc):** disc golf where the watch has it (API 4.1.6, so not the vivoactive 4), else golf; setting "Record the round as a Garmin activity" in Garmin Connect, default on; the activity is lost if the app is closed while it records. GPS recording not verified.
-7. **Throw tracking.**
+7. **Throw tracking.** **Done:** phone asks each round (default No, #156); on the watch START is Throw (GPS, +1 stroke) and MENU is Holed once a throw exists; positions are sent as `shot` messages, ignored by the phone unless agreed. Unverified: GPS on a real watch, MENU (long press) on touch watches, no undo of a wrong throw tap on the watch.
 8. **Polish, Store submission.** Needs your Garmin developer account.
 
 ## Risks, in order

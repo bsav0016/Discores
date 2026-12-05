@@ -57,6 +57,7 @@ class SummaryDelegate extends WatchUi.BehaviorDelegate {
         var saved = round.scoredCount() > 0;
         RoundStore.finish(round);
         Recorder.save();
+        Tracker.stop();
         WatchUi.switchToView(new StartView(saved ? "Round saved" : null), new StartDelegate(), WatchUi.SLIDE_RIGHT);
         return true;
     }
@@ -72,6 +73,7 @@ class SummaryDelegate extends WatchUi.BehaviorDelegate {
         if (view.discardArmed) {
             RoundStore.clear();
             Recorder.discard();
+            Tracker.stop();
             WatchUi.switchToView(new StartView(null), new StartDelegate(), WatchUi.SLIDE_RIGHT);
         } else {
             view.discardArmed = true;

@@ -8,11 +8,11 @@ How it works: it builds a copy of the app whose "DemoState" string names a scree
 out), loads it into the simulator, and saves a picture of the simulator window only (not the desktop) to bin\screens.
 Needs the same setup as build.ps1 (SDK, Java, CIQ_DEVELOPER_KEY).
 
-States: start, saved, first, unscored, scored, twodigit, last, discard, finish, summary, summary-partial
+States: start, saved, first, unscored, scored, twodigit, last, discard, finish, summary, summary-partial, tracking
 #>
 param(
     [string]$Device = "fenix7",
-    [string[]]$State = @("start", "saved", "first", "unscored", "scored", "twodigit", "last", "discard", "finish", "summary", "summary-partial"),
+    [string[]]$State = @("start", "saved", "first", "unscored", "scored", "twodigit", "last", "discard", "finish", "summary", "summary-partial", "tracking"),
     [string]$Out = "bin\screens"
 )
 $ErrorActionPreference = "Stop"

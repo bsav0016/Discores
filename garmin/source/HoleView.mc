@@ -8,6 +8,9 @@ import Toybox.WatchUi;
 //   Down  -1 stroke        BACK   previous hole; on hole 1, press twice to discard the round
 //   MENU  press twice to finish the round early
 //
+// With throw tracking on (the player said yes on the phone) START is Throw: it reads the GPS and counts a stroke. Once a throw is
+// on the hole, MENU is Holed instead: it marks the basket, scores the hole and moves on. Up and Down still correct the count.
+//
 // On a watch with Up and Down buttons, touch does nothing on purpose: a swipe or tap on the wrist must never change a score.
 // On a touch watch without them (the vivoactive and Venu lines) two big on-screen buttons, - and +, change the strokes
 // (see Controls.mc); everything else, including moving on, is still the START and BACK buttons.
@@ -31,6 +34,9 @@ class HoleView extends WatchUi.View {
         View.initialize();
         self.round = round;
         self.touchMode = Controls.needsTouch();
+        if (round.track) {
+            Tracker.start();
+        }
     }
 
     function onUpdate(dc as Dc) as Void {
@@ -62,6 +68,8 @@ class HoleView extends WatchUi.View {
             note = "BACK again: discard";
         } else if (armed == FINISH) {
             note = "MENU again: finish";
+        } else if (round.track && !round.isHoled(hole)) {
+            note = round.throwsOnHole(hole) == 0 ? "START = throw" : "MENU = holed";
         } else if (!scored) {
             note = "START = par";
         } else {
@@ -108,6 +116,11 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         view.armed = HoleView.NONE;
         var round = view.round;
         Recorder.begin(round);
+        if (round.track && !round.isHoled(round.hole)) {
+            Tracker.throwNow(round);               // START is Throw while tracking; the hole is closed with Holed (MENU)
+            changed();
+            return true;
+        }
         round.confirm(round.hole);
         Recorder.holeDone();
         if (round.isLastHole()) {
@@ -131,6 +144,7 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         } else if (view.armed == HoleView.DISCARD) {
             RoundStore.clear();
             Recorder.discard();
+            Tracker.stop();
             WatchUi.switchToView(new StartView(null), new StartDelegate(), WatchUi.SLIDE_RIGHT);
         } else {
             view.armed = HoleView.DISCARD;
@@ -142,6 +156,10 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
     // MENU (a long press of the Up button on most watches).
     function onMenu() as Boolean {
         var round = view.round;
+        if (round.track && round.throwsOnHole(round.hole) > 0 && !round.isHoled(round.hole)) {
+            holed(round);
+            return true;
+        }
         if (view.armed == HoleView.FINISH) {
             RoundStore.save(round);
             var summary = new SummaryView(round);
@@ -151,6 +169,21 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
             WatchUi.requestUpdate();
         }
         return true;
+    }
+
+    /** The disc is in the basket: record where, score the hole and go on (to the summary after the last hole). */
+    function holed(round as Round) as Void {
+        view.armed = HoleView.NONE;
+        Tracker.holedNow(round);
+        Recorder.holeDone();
+        if (round.isLastHole()) {
+            RoundStore.save(round);
+            var summary = new SummaryView(round);
+            WatchUi.switchToView(summary, new SummaryDelegate(summary), WatchUi.SLIDE_LEFT);
+        } else {
+            round.hole += 1;
+            changed();
+        }
     }
 
     // A tap changes a score only on a touch watch with no Up/Down buttons, and only on the - or + button (see HoleView).

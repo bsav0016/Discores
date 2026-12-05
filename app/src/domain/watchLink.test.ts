@@ -138,6 +138,34 @@ describe('buildStartMessage', () => {
   });
 });
 
+describe('unshot (a throw taken back on the watch)', () => {
+  const unshot = (h: number, when: number, r = ROUND) => ({ v: 1, t: 'unshot', r, h, at: when }) as const;
+  const shot = (h: number, when: number) => ({ v: 1, t: 'shot', r: ROUND, h, k: 'throw', la: 40.5, lo: -105.2, ac: 5, at: when }) as const;
+  const tracking = (over: Partial<WatchRoundState> = {}) => state({ trackShots: true, ...over });
+
+  it('is parsed with the same checks as the other messages', () => {
+    expect(parseWatchMessage(unshot(3, at(-5)), NOW)).toEqual(unshot(3, at(-5)));
+    for (const bad of [unshot(0, at(-5)), unshot(37, at(-5)), unshot(1, 5), unshot(1, at(-5), 'nope'), { v: 1, t: 'unshot', r: ROUND, h: 1 }]) {
+      expect(parseWatchMessage(bad, NOW)).toBeNull();
+    }
+  });
+
+  it('removes the stored throw taken at that time, and only that one', () => {
+    const allShotAt = { 1: [iso(at(-50)), iso(at(-20))] };
+    const plan = planWatchMessages(tracking({ allShotAt, lastShotAt: { 1: iso(at(-20)) } }), [unshot(1, at(-20))], NOW);
+    expect(plan).toEqual([{ kind: 'unshot', hole: 1, at: iso(at(-20)) }]);
+  });
+
+  it('does nothing for a throw that is not stored, or when throws are not being tracked', () => {
+    expect(planWatchMessages(tracking({ allShotAt: { 1: [iso(at(-50))] } }), [unshot(1, at(-20))], NOW)).toEqual([]);
+    expect(planWatchMessages(state({ allShotAt: { 1: [iso(at(-20))] } }), [unshot(1, at(-20))], NOW)).toEqual([]);
+  });
+
+  it('cancels out a throw and its undo that arrive together', () => {
+    expect(planWatchMessages(tracking(), [shot(1, at(-20)), unshot(1, at(-20))], NOW)).toEqual([]);
+  });
+});
+
 describe('planWatchMessages: shots', () => {
   const shot = (h: number, when: number, k: 'throw' | 'holed' = 'throw', r = ROUND) =>
     ({ v: 1, t: 'shot', r, h, k, la: 40.5, lo: -105.2, ac: 5, at: when }) as const;

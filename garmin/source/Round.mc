@@ -140,6 +140,41 @@ class Round {
         return list;
     }
 
+    /**
+     * Takes back the last throw tapped on a hole (a wrong tap), if the stroke count still matches the throws counted. Returns
+     * {"h" => hole, "at" => the throw's time, "sent" => whether the phone already has it}, or null when there is nothing to take back.
+     */
+    function popThrow(h as Number) as Dictionary? {
+        var count = throwsOnHole(h);
+        if (count == 0 || isHoled(h) || strokes[h] != count) {
+            return null;
+        }
+        var index = -1;
+        for (var i = 0; i < shots.size(); i++) {
+            if (shots[i]["h"] == h) {
+                index = i;
+            }
+        }
+        var removed = shots[index];
+        var kept = [] as Array<Dictionary>;
+        for (var i = 0; i < shots.size(); i++) {
+            if (i != index) {
+                kept.add(shots[i]);
+            }
+        }
+        shots = kept;
+        var wasSent = index < shotsSent;
+        if (wasSent) {
+            shotsSent -= 1;
+        }
+        strokes[h] = strokes[h] - 1;
+        times[h] = strokes[h] > 0 ? Time.now().value() : 0;
+        if (strokes[h] == 0) {
+            sent[h] = 0;
+        }
+        return { "h" => h, "at" => removed["at"], "sent" => wasSent } as Dictionary;
+    }
+
     /** Throws the phone has not been given yet. */
     function unsentShotCount() as Number {
         return shots.size() - shotsSent;

@@ -86,7 +86,17 @@ module Link {
         }
     }
 
+    /** The most messages one save sends. Garmin's send queue is small, so a long backlog goes a few at a time, on later saves and opens. */
+    const MAX_PER_SAVE = 6;
+
+    /** Set by tests only: every send fails at once, the way a full send queue does (the error handler runs inside transmit). */
+    var simulateFull as Boolean = false;
+
     function transmit(message as Dictionary, listener as Communications.ConnectionListener) as Void {
+        if (simulateFull) {
+            listener.onError();
+            return;
+        }
         if (!mute && Toybox has :Communications && Communications has :transmit) {
             Communications.transmit(message as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>, null, listener);
         }
@@ -97,22 +107,32 @@ module Link {
         if (!Protocol.isShared(round)) {
             return;
         }
-        flushShots(round);
+        var budget = MAX_PER_SAVE - flushShots(round);
         var holes = round.unsentHoles();
-        for (var i = 0; i < holes.size(); i++) {
+        for (var i = 0; i < holes.size() && i < budget; i++) {
             var h = holes[i];
             round.sent[h] = round.times[h];
             transmit(Protocol.scoreMessage(round, h, round.times[h]), new SendListener(round, h));
         }
     }
 
-    /** Sends the throws the phone has not got yet, oldest first. A failed send takes the counter back so they all go again. */
-    function flushShots(round as Round) as Void {
-        while (round.shotsSent < round.shots.size()) {
-            var i = round.shotsSent;
-            round.shotsSent = i + 1;
+    /**
+     * Sends the throws the phone has not got yet, oldest first, and returns how many it sent. A send that fails takes the counter
+     * back for the next time. The loop runs over a count fixed up front: a failed send reports at once, and a loop that
+     * re-read the counter would send again, forever, until the watch's watchdog stopped the app.
+     */
+    function flushShots(round as Round) as Number {
+        var first = round.shotsSent;
+        var count = round.shots.size() - first;
+        if (count > MAX_PER_SAVE) {
+            count = MAX_PER_SAVE;
+        }
+        round.shotsSent = first + count;
+        for (var n = 0; n < count; n++) {
+            var i = first + n;
             transmit(Protocol.shotMessage(round, i), new ShotListener(round, i));
         }
+        return count;
     }
 
     /** The round is over: send any scores still unsent, then the finish. Once the phone has the finish the saved round stops waiting. */

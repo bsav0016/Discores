@@ -455,3 +455,35 @@ function aRoundStartedOnTheWatchIsNeverWaitingForThePhone(logger as Logger) as B
     Test.assert(!truthy((RoundStore.savedRounds()[0] as Dictionary)["pending"] as Object?));
     return true;
 }
+
+(:test)
+function aFullSendQueueNeverMakesTheWatchSendForever(logger as Logger) as Boolean {
+    // The simulator reports a failed send from inside transmit. An earlier version looped on that until the watchdog killed the app.
+    var round = sharedRound();
+    for (var i = 0; i < 9; i++) {
+        round.recordThrow(0, 40.5d, -105.2d, 5, 1800000000 + i);
+    }
+    round.recordThrow(1, null, null, null, 1800000100);
+    Link.simulateFull = true;
+    Link.flush(round);
+    Link.simulateFull = false;
+    Test.assertEqual(round.shotsSent, 0);                    // none got through, so all are still waiting
+    Test.assert(round.unsentShotCount() == 10);
+    Test.assert(round.unsentHoles().size() == 2);            // and so are both scores
+    return true;
+}
+
+(:test)
+function aLongBacklogGoesAFewMessagesAtATime(logger as Logger) as Boolean {
+    var round = sharedRound();
+    for (var i = 0; i < 9; i++) {
+        round.recordThrow(0, 40.5d, -105.2d, 5, 1800000000 + i);
+    }
+    Link.mute = true;                                        // pretend every send worked
+    var sent = Link.flushShots(round);
+    Link.mute = false;
+    Test.assertEqual(sent, Link.MAX_PER_SAVE);
+    Test.assertEqual(round.shotsSent, Link.MAX_PER_SAVE);
+    Test.assertEqual(round.unsentShotCount(), 9 - Link.MAX_PER_SAVE);
+    return true;
+}

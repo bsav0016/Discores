@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.garminciq'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.garminciq"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // Garmin's own package, fetched at build time (their licence does not let us keep a copy in this repo).
+  implementation 'com.garmin.connectiq:ciq-companion-app-sdk:2.2.0@aar'
+}

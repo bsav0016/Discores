@@ -3,7 +3,11 @@
 // hole/score screen and phone <-> watch messaging come in a later stage, once this scaffold is confirmed working.
 module.exports = {
   type: 'watch',
-  name: 'Discores Watch',
+  // The target's name must have no spaces: the build service finds the target by its space-free product name, and a name with a
+  // space ("Discores Watch") made the iOS build fail with "Could not find target 'DiscoresWatch' in project.pbxproj".
+  name: 'DiscoresWatch',
+  // What the player sees under the app's icon on the watch.
+  displayName: 'Discores',
   bundleIdentifier: 'com.discores.app.watchkitapp',
   deploymentTarget: '10.0',
   // No accent color for now: its colorset is the only thing in Assets.xcassets, and compiling any

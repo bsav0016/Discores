@@ -22,10 +22,12 @@ export type ScoreMessage = { v: 1; t: 'score'; r: string; h: number; s: number; 
 /** Where the player stood for one throw, read from the watch's GPS at the moment they tapped Throw or Holed. */
 export type WatchShotKind = 'throw' | 'holed' | 'penalty' | 'unknown';
 export type ShotMessage = { v: 1; t: 'shot'; r: string; h: number; k: WatchShotKind; la: number | null; lo: number | null; ac: number | null; at: number };
+/** Watch to phone: take back a throw the player tapped by mistake (the one taken at `at` on hole `h`). */
+export type UnshotMessage = { v: 1; t: 'unshot'; r: string; h: number; at: number };
 /** Watch to phone: the round is over. */
 export type FinishMessage = { v: 1; t: 'finish'; r: string; at: number };
 
-export type WatchMessage = HelloMessage | ScoreMessage | FinishMessage | ShotMessage;
+export type WatchMessage = HelloMessage | ScoreMessage | FinishMessage | ShotMessage | UnshotMessage;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The oldest time a watch message may carry (the start of 2020): anything earlier means the watch clock was never set. */
@@ -68,6 +70,11 @@ export function parseWatchMessage(raw: unknown, nowSeconds: number): WatchMessag
       if (accuracy === undefined) return null;
       return { v: 1, t: 'shot', r, h, k, la, lo, ac: accuracy, at };
     }
+    case 'unshot': {
+      const { r, h, at } = raw;
+      if (typeof r !== 'string' || !UUID.test(r) || !isInt(h) || h < 1 || h > MAX_HOLES || !validTime(at)) return null;
+      return { v: 1, t: 'unshot', r, h, at };
+    }
     case 'finish': {
       const { r, at } = raw;
       if (typeof r !== 'string' || !UUID.test(r) || !validTime(at)) return null;
@@ -100,11 +107,14 @@ export type WatchRoundState = {
   trackShots: boolean;
   /** The time (ISO) of the newest throw already stored for each hole. */
   lastShotAt: Record<number, string>;
+  /** The time (ISO) of every throw stored, by hole, so a throw taken back can be found. */
+  allShotAt?: Record<number, string[]>;
 };
 
 export type WatchAction =
   | { kind: 'score'; seatId: string; hole: number; strokes: number; at: string }
   | { kind: 'shot'; hole: number; shotKind: WatchShotKind; position: { lat: number; lng: number; accuracy: number | null } | null; at: string }
+  | { kind: 'unshot'; hole: number; at: string }
   | { kind: 'finish'; at: string };
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -138,8 +148,19 @@ export function planWatchMessages(state: WatchRoundState, messages: WatchMessage
     const shots = messages
       .filter((m): m is ShotMessage => m.t === 'shot' && m.r === state.roundId && m.h <= state.holeCount)
       .sort((a, b) => a.at - b.at);
+    const taken = (m: { h: number; at: number }) => `${m.h}@${Math.min(m.at, nowSeconds)}`;
+    // A throw taken back in the same batch cancels out; one taken back that is already stored is removed.
+    const takenBack = new Set(
+      messages.filter((m): m is UnshotMessage => m.t === 'unshot' && m.r === state.roundId && m.h <= state.holeCount).map(taken));
+    const inBatch = new Set(shots.map(taken));
+    for (const key of takenBack) {
+      if (inBatch.has(key)) continue;
+      const [hole, at] = key.split('@').map(Number);
+      if (state.allShotAt?.[hole]?.includes(iso(at))) actions.push({ kind: 'unshot', hole, at: iso(at) });
+    }
     const newestKept = new Map<number, number>();
     for (const m of shots) {
+      if (takenBack.has(taken(m))) continue;
       const stored = state.lastShotAt[m.h] ? Date.parse(state.lastShotAt[m.h]) / 1000 : -Infinity;
       const at = Math.min(m.at, nowSeconds);
       if (Math.max(stored, newestKept.get(m.h) ?? -Infinity) >= at) continue;

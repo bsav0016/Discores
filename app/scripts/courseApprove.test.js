@@ -22,6 +22,15 @@ describe('the approval page', () => {
     expect(page).toContain('instagram\\.com');
   });
 
+  it('words a follow as a follow, and a comment as before', () => {
+    expect(page).toContain("/^Follow @/.test(c.body)");
+    expect(page).toContain("'Approve a follow'");
+    expect(page).toContain("(follow ? 'Follow this account' : 'Send this comment')");
+    expect(page).toContain("(follow ? 'Open the profile' : 'Open the post')");
+    expect(page).toContain("'Approved. It will be ' + verb + ' from your PC within a few minutes.'");
+    expect(page).toContain('Send this comment');
+  });
+
   it('keeps search engines out and sends only the public key', () => {
     expect(page).toContain('<meta name="robots" content="noindex">');
     expect(page).toContain('public-anon-key');
@@ -34,7 +43,7 @@ describe('in the built site', () => {
   const file = (p) => site.files.find((f) => f.path === p)?.content;
 
   it('is written but not in the sitemap', () => {
-    expect(file('courses/approve.html')).toContain('<h1>Approve a comment</h1>');
+    expect(file('courses/approve.html')).toContain('<h1 id="ttl">Approve a comment</h1>');
     expect(file('sitemap.xml')).not.toContain('approve.html');
   });
 });

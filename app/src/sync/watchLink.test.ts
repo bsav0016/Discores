@@ -1,4 +1,4 @@
-import { startMessageFor } from './garmin';
+import { startMessageFor } from './watchLink';
 
 const ROUND = '3f2b8c1e-5d4a-4e6b-9a7c-0123456789ab';
 const round = { id: ROUND, course_name: 'Maple Hill', pars: [3, 3, 4], finished_at: null, live: false, shared: false };

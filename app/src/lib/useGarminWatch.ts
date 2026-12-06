@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { setTrackShots } from '@/db/local';
-import { applyWatchMessages, startMessageFor } from '@/sync/garmin';
+import { applyWatchMessages, startMessageFor } from '@/sync/watchLink';
 import { chooseWatch, sendToWatch, startWatchLink, watchLinkAvailable } from '@/native/garminLink';
 
 type WatchRound = { track_shots?: boolean; id: string; course_name: string; pars: number[]; finished_at: string | null; live: boolean; shared: boolean };

@@ -1,7 +1,7 @@
 {
   "name": "watch-connectivity",
   "version": "1.0.0",
-  "description": "Local Expo module: phone <-> Apple Watch score sync for the signed-in user's own seat (iOS only). See issue #147.",
+  "description": "Local Expo module: raw phone <-> Apple Watch transport (iOS only). See issue #161 and src/native/appleWatchLink.ts.",
   "main": "index.ts",
   "private": true
 }

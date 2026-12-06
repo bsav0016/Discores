@@ -10,6 +10,9 @@ module.exports = {
   displayName: 'Discores',
   bundleIdentifier: 'com.discores.app.watchkitapp',
   deploymentTarget: '10.0',
+  // Apple rejects an upload (TestFlight / App Store) whose watch app has no icon: errors 90391 (no CFBundleIconFiles) and 90713
+  // (no CFBundleIconName). The path is relative to this folder. It is the same 1024 px icon as the phone app.
+  icon: '../../assets/icon.png',
   // No accent color for now: its colorset is the only thing in Assets.xcassets, and compiling any
   // watch asset catalog hits a simulator/SDK version-matching check that our pinned watchOS 10.5
   // runtime fails against the watchOS 11 SDK Xcode 16 ships. Re-add once that's no longer an issue.

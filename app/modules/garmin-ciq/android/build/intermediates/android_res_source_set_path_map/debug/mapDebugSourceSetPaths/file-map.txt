@@ -1,9 +1,0 @@
-expo.modules.garminciq.garmin-ciq-pngs-0 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\build\generated\res\pngs\debug
-expo.modules.garminciq.garmin-ciq-updated_navigation_xml-1 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\build\generated\updated_navigation_xml\debug
-expo.modules.garminciq.garmin-ciq-mergeDebugResources-2 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\build\intermediates\incremental\debug\mergeDebugResources\merged.dir
-expo.modules.garminciq.garmin-ciq-mergeDebugResources-3 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\build\intermediates\incremental\debug\mergeDebugResources\stripped.dir
-expo.modules.garminciq.garmin-ciq-debug-4 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\build\intermediates\merged_res\debug\mergeDebugResources
-expo.modules.garminciq.garmin-ciq-debug-5 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\build\intermediates\packaged_res\debug\packageDebugResources
-expo.modules.garminciq.garmin-ciq-debug-6 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\src\debug\res
-expo.modules.garminciq.garmin-ciq-main-7 C:\Users\Brian Savidge\Documents\portfolio-worktrees\discores-garmin\app\modules\garmin-ciq\android\src\main\res
-gradleHome-0 C:\Users\Brian Savidge\.gradle

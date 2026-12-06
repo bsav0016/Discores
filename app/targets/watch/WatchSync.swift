@@ -31,14 +31,10 @@ final class WatchSync: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   private func applyStart(_ raw: [String: Any]) {
-    guard raw["v"] as? Int == 1, raw["t"] as? String == "start",
-          let id = raw["r"] as? String, let name = raw["c"] as? String,
-          let parsRaw = raw["p"] as? [Any] else { return }
-    let pars = parsRaw.compactMap { ($0 as? NSNumber)?.intValue }
-    guard pars.count == parsRaw.count, !pars.isEmpty else { return }
+    guard let parsed = WatchProtocol.parseStart(raw) else { return }
     // A "start" for the round already in progress doesn't reset its scores; a different (or first) round does.
-    if round?.id != id {
-      let fresh = Round(id: id, courseName: name, pars: pars, startedAt: Date().timeIntervalSince1970)
+    if round?.id != parsed.id {
+      let fresh = Round(id: parsed.id, courseName: parsed.courseName, pars: parsed.pars, startedAt: Date().timeIntervalSince1970)
       round = fresh
       RoundStore.save(fresh)
     }
@@ -47,8 +43,7 @@ final class WatchSync: NSObject, ObservableObject, WCSessionDelegate {
 
   private func sayHello() {
     guard WCSession.default.activationState == .activated else { return }
-    let hello: [String: Any] = ["v": 1, "t": "hello", "r": round?.id as Any]
-    WCSession.default.sendMessage(hello, replyHandler: nil, errorHandler: nil)
+    WCSession.default.sendMessage(WatchProtocol.helloMessage(roundId: round?.id), replyHandler: nil, errorHandler: nil)
     resendUnsent()
   }
 
@@ -57,7 +52,7 @@ final class WatchSync: NSObject, ObservableObject, WCSessionDelegate {
     guard let r = round, WCSession.default.activationState == .activated else { return }
     for hole in r.unsentHoles {
       let at = r.times[hole]
-      let message: [String: Any] = ["v": 1, "t": "score", "r": r.id, "h": hole + 1, "s": r.strokes[hole], "at": Int(at)]
+      let message = WatchProtocol.scoreMessage(roundId: r.id, hole: hole, strokes: r.strokes[hole], at: Int(at))
       WCSession.default.sendMessage(message, replyHandler: { [weak self] _ in
         self?.markSent(hole: hole, at: at)
       }, errorHandler: nil)
@@ -100,7 +95,7 @@ final class WatchSync: NSObject, ObservableObject, WCSessionDelegate {
   /** The watch is done; the phone still reviews and finishes the round itself (see domain/watchLink.ts). */
   func finish() {
     guard let r = round else { return }
-    let message: [String: Any] = ["v": 1, "t": "finish", "r": r.id, "at": Int(Date().timeIntervalSince1970)]
+    let message = WatchProtocol.finishMessage(roundId: r.id, at: Int(Date().timeIntervalSince1970))
     WCSession.default.sendMessage(message, replyHandler: nil, errorHandler: nil)
     RoundStore.clear()
     round = nil

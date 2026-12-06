@@ -1,7 +1,7 @@
 import {
   GUEST_ID, createRound, deleteRound, finishPendingDelete, listDirtyRoundIds, listPendingDeleteIds, listRounds,
   listStatRounds, recordSyncFailure, markSynced, listLayouts, upsertLayout, replaceLayouts, setRoundPars, markHoleChecked, setHolePar, getSyncSource, isLayoutVerified, listPendingSuggestions, clearSuggestion, replaceSharedRounds, applyRestore, listRestoreState, setScore, wipeLocalData, finishRound, getRound,
-  addShot, listShots, setTrackShots, undoLastShot, listShotsDirtyRoundIds, listTrackedRounds, getShotsSource, markShotsSynced, restoreShots, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds, getWatchRoundState, applyWatchActions, getDb,
+  addShot, listShots, setTrackShots, undoLastShot, listShotsDirtyRoundIds, listTrackedRounds, getShotsSource, markShotsSynced, restoreShots, applyLive, getLiveSeat, listDirtyLiveRoundIds, listLiveState, setLiveScore, listTogetherRounds, getWatchRoundState, applyWatchActions, getDb, markWatchDone,
 } from './local';
 import { planLive, type LiveRemoteRound } from '@/sync/live';
 import { planWatchMessages } from '@/domain/watchLink';
@@ -741,15 +741,18 @@ describe('Garmin watch scores', () => {
     });
   }
 
-  it('writes a watch score with the time the player set it, and finishes the round', async () => {
+  it('writes a watch score with the time the player set it, and notes that the watch is done without finishing the round', async () => {
     await liveRound();
     const state = (await getWatchRoundState('me', ROUND))!;
     const plan = planWatchMessages(state, [score(1, 4, -60), score(2, 3, -30), { v: 1, t: 'finish', r: ROUND, at: NOW - 10 }], NOW);
     await applyWatchActions(ROUND, plan, state.live);
     const round = (await getRound(ROUND))!;
     expect(round.players[0].scores).toEqual({ 1: 4, 2: 3 });
-    expect(round.finished_at).toBe(new Date((NOW - 10) * 1000).toISOString());
+    expect(round.finished_at).toBeNull();                                  // the player reviews it on the phone first
+    expect(round.watch_done_at).toBe(new Date((NOW - 10) * 1000).toISOString());
     expect(round.dirty).toBe(true);
+    await setScore('seat', ROUND, 2, 5, new Date(NOW * 1000).toISOString());   // and can still correct anything
+    expect((await getRound(ROUND))!.players[0].scores[2]).toBe(5);
   });
 
   it('never overwrites a newer phone edit with a late watch score, and a replay changes nothing', async () => {
@@ -795,6 +798,18 @@ describe('Garmin watch scores', () => {
     const shots = await listShots(ROUND);
     expect(shots.map((s) => s.kind)).toEqual(['throw', 'holed']);
     expect(shots[0]).toMatchObject({ hole: 1, lat: 40.5, lng: -105.2, accuracy_m: 5, taken_at: new Date((NOW - 60) * 1000).toISOString() });
+  });
+
+  it('keeps the first time the watch said it was done, and ignores a round already finished on the phone', async () => {
+    await liveRound();
+    await markWatchDone(ROUND, '2026-10-04T11:00:00.000Z');
+    await markWatchDone(ROUND, '2026-10-04T11:30:00.000Z');
+    expect((await getRound(ROUND))!.watch_done_at).toBe('2026-10-04T11:00:00.000Z');
+    await wipeLocalData();
+    await liveRound();
+    await finishRound(ROUND, '2026-10-04T10:30:00Z');
+    await markWatchDone(ROUND, '2026-10-04T11:00:00.000Z');
+    expect((await getRound(ROUND))!.watch_done_at).toBeNull();
   });
 
   it('does not finish a round we only follow', async () => {

@@ -1,5 +1,7 @@
-// The phone side of the Garmin watch link, between the native module and the database. The rules for what a watch message
-// means are in domain/watchLink.ts; this file only reads what the phone holds, asks those rules what to do, and does it.
+// The phone side of the watch link — shared by both watch platforms (Garmin and Apple Watch): between the native module
+// and the database. The rules for what a watch message means are in domain/watchLink.ts; this file only reads what the
+// phone holds, asks those rules what to do, and does it. Nothing here is platform-specific, which is the point: both
+// watches write through the same validated, idempotent pipeline instead of each having their own.
 
 import { applyWatchActions, getWatchRoundState } from '@/db/local';
 import { buildStartMessage, planWatchMessages, type WatchMessage } from '@/domain/watchLink';

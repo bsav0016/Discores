@@ -1,19 +1,9 @@
-// JS side of the phone <-> watch sync module (issue #147). iOS only; every export is a safe no-op on
-// Android so call sites don't need to special-case the platform themselves.
+// Raw transport for the phone <-> Apple Watch link. iOS only; every export is a safe no-op on Android so call
+// sites don't need to special-case the platform themselves. This file carries dictionaries and decides nothing —
+// what a message means, and the typed wrapper around this transport, live in src/native/appleWatchLink.ts, the
+// same split Garmin uses (modules/garmin-ciq is its raw binding, src/native/garminLink.ts is its typed wrapper).
 import { Platform } from 'react-native';
 import { requireNativeModule, EventEmitter, type EventSubscription } from 'expo-modules-core';
-
-export type WatchContext = {
-  roundId: string;
-  courseName: string;
-  holeCount: number;
-  pars: number[];
-  hole: number;
-  myScores: Record<number, number>;
-};
-
-/** A score tap sent from the watch: hole -> new stroke count, for the round it's currently showing. */
-export type WatchMessage = { roundId: string; hole: number; strokes: number };
 
 type NativeModule = {
   isSupported(): boolean;
@@ -21,31 +11,34 @@ type NativeModule = {
   updateContext(context: Record<string, unknown>): void;
 };
 
-type EventMap = { onWatchMessage: (message: WatchMessage) => void };
+type EventMap = { onWatchMessage: (message: Record<string, unknown>) => void };
 
 const native: NativeModule | null = Platform.OS === 'ios' ? requireNativeModule('WatchConnectivity') : null;
 const emitter: EventEmitter<EventMap> | null = native ? new EventEmitter<EventMap>(native as any) : null;
 
 let activated = false;
 
+/** True when this build can talk to a watch. */
+export const isSupported = (): boolean => !!native;
+
 /** Starts the WatchConnectivity session. Safe to call more than once; does nothing on Android or without a paired watch. */
-export function activateWatchSync(): void {
+export function activate(): void {
   if (!native || activated) return;
   activated = true;
   native.activate();
 }
 
 /**
- * Sends the signed-in user's own view of a round to the watch: course, pars, which hole is open, and their
- * own scores only. Call this whenever any of that changes (round loads, hole changes, a score is entered).
+ * Sends a dictionary to the watch via `updateApplicationContext`: always the latest one, delivered once the
+ * watch can receive it even if it's unreachable right now. Used for the `start` message (see appleWatchLink.ts).
  */
-export function sendRoundToWatch(context: WatchContext): void {
+export function send(message: Record<string, unknown>): void {
   if (!native) return;
-  native.updateContext(context);
+  native.updateContext(message);
 }
 
-/** Fires when the watch taps +/- for a hole. Returns a no-op unsubscribe on Android. */
-export function onWatchMessage(listener: (message: WatchMessage) => void): EventSubscription {
+/** Fires on any dictionary the watch sends (hello, score, finish). Returns a no-op unsubscribe on Android. */
+export function onMessage(listener: (message: Record<string, unknown>) => void): EventSubscription {
   if (!emitter) return { remove() {} };
   return emitter.addListener('onWatchMessage', listener);
 }

@@ -2,15 +2,21 @@ import ExpoModulesCore
 import ConnectIQ
 
 // A thin carrier: it hands the phone's messages to the watch and the watch's messages to JavaScript. Every decision about
-// what a message means is made in app/src/domain/watchLink.ts, where it is tested. UNVERIFIED on a device: written against
-// Garmin's iOS SDK 1.8 documentation without a Mac to compile it, so the first build is the first test.
+// what a message means is made in app/src/domain/watchLink.ts, where it is tested. Garmin's callbacks are Objective-C protocols,
+// which a class can only adopt if it inherits from NSObject; an Expo module cannot, so a small helper class (GarminListener)
+// receives them and passes them on. The first iPhone build of this file failed on exactly that, and nothing else has been
+// compiled yet beyond what that build reached.
 
 private let watchAppId = UUID(uuidString: "9460a43b-fa5b-4afa-8251-39dbcaffa5e8")!   // garmin/manifest.xml, application id
 
-public class GarminCiqModule: Module, IQDeviceEventDelegate, IQAppMessageDelegate, IQUIOverrideDelegate {
+public class GarminCiqModule: Module {
   private var scheme = ""
   private var device: IQDevice?
   private var app: IQApp?
+  private lazy var listener = GarminListener(
+    onMessage: { [weak self] message in self?.sendEvent("onMessage", ["message": message]) },
+    onStatus: { [weak self] status in self?.sendEvent("onStatus", status) }
+  )
 
   public func definition() -> ModuleDefinition {
     Name("GarminCiq")
@@ -19,7 +25,7 @@ public class GarminCiqModule: Module, IQDeviceEventDelegate, IQAppMessageDelegat
     // Registers the return link (the URL scheme Garmin Connect opens after the player picks a watch).
     Function("start") { (urlScheme: String) in
       self.scheme = urlScheme
-      ConnectIQ.sharedInstance().initialize(withUrlScheme: urlScheme, uiOverrideDelegate: self)
+      ConnectIQ.sharedInstance().initialize(withUrlScheme: urlScheme, uiOverrideDelegate: self.listener)
     }
 
     // Opens Garmin Connect so the player can choose their watch (needed once).
@@ -47,22 +53,33 @@ public class GarminCiqModule: Module, IQDeviceEventDelegate, IQAppMessageDelegat
   private func use(_ chosen: IQDevice) {
     device = chosen
     let ciq = ConnectIQ.sharedInstance()
-    ciq?.register(forDeviceEvents: chosen, delegate: self)
+    ciq?.register(forDeviceEvents: chosen, delegate: listener)
     app = IQApp(uuid: watchAppId, store: nil, device: chosen)
-    if let app = app { ciq?.register(forAppMessages: app, delegate: self) }
+    if let app = app { ciq?.register(forAppMessages: app, delegate: listener) }
     sendEvent("onDevice", ["name": chosen.friendlyName ?? "Garmin watch"])
   }
+}
 
-  public func deviceStatusChanged(_ device: IQDevice!, status: IQDeviceStatus) {
-    sendEvent("onStatus", ["connected": status == .connected])
+/// Receives Garmin's callbacks (they need an NSObject) and hands them to the module.
+final class GarminListener: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate, IQUIOverrideDelegate {
+  private let onMessage: ([String: Any]) -> Void
+  private let onStatus: ([String: Any]) -> Void
+
+  init(onMessage: @escaping ([String: Any]) -> Void, onStatus: @escaping ([String: Any]) -> Void) {
+    self.onMessage = onMessage
+    self.onStatus = onStatus
   }
 
-  public func receivedMessage(_ message: Any!, from app: IQApp!) {
-    if let dict = message as? [String: Any] { sendEvent("onMessage", ["message": dict]) }
+  func deviceStatusChanged(_ device: IQDevice!, status: IQDeviceStatus) {
+    onStatus(["connected": status == .connected])
   }
 
-  public func needsToInstallConnectMobile() {
-    sendEvent("onStatus", ["connected": false, "needsGarminConnect": true])
+  func receivedMessage(_ message: Any!, from app: IQApp!) {
+    if let dict = message as? [String: Any] { onMessage(dict) }
+  }
+
+  func needsToInstallConnectMobile() {
+    onStatus(["connected": false, "needsGarminConnect": true])
   }
 }
 

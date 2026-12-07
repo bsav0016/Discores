@@ -7,7 +7,7 @@
 //
 // Garmin's licence does not let us keep a copy of the library in this repo, so it is fetched from Garmin's own repository when
 // the iOS project is generated (`expo prebuild`, which the build service runs) and is ignored by git.
-const { withDangerousMod } = require('expo/config-plugins');
+const { withDangerousMod, withXcodeProject } = require('expo/config-plugins');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -48,17 +48,65 @@ function ensureFramework(projectRoot, { run = execFileSync, fsApi = fs, tmp = os
   return 'fetched';
 }
 
+// The step that copies Garmin's library into the app. CocoaPods does not: on this project its "frameworks" script never mentions
+// ConnectIQ (checked on a Mac build), so the library was linked but missing from the app and iOS killed the app at launch.
+// The Xcode project path is relative to ios/ (SRCROOT); the right slice depends on whether this is a device or a simulator build.
+const PHASE_NAME = 'Embed Garmin Connect IQ library';
+const PHASE_SCRIPT = [
+  'set -e',
+  'SLICE=ios-arm64',
+  'if [ "${PLATFORM_NAME}" = "iphonesimulator" ]; then SLICE=ios-arm64_x86_64-simulator; fi',
+  'SRC="${SRCROOT}/../modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework/${SLICE}/ConnectIQ.framework"',
+  'DEST="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"',
+  'if [ ! -d "${SRC}" ]; then echo "error: Garmin library not found at ${SRC}"; exit 1; fi',
+  'mkdir -p "${DEST}"',
+  'rsync -a --delete "${SRC}" "${DEST}/"',
+  'if [ -n "${EXPANDED_CODE_SIGN_IDENTITY}" ] && [ "${CODE_SIGNING_ALLOWED}" != "NO" ]; then',
+  '  /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" --preserve-metadata=identifier,entitlements,flags "${DEST}/ConnectIQ.framework"',
+  'fi',
+].join('\\n');
+
+/** Adds the copy step to the target called `targetName`, once. Returns true if it added it. */
+function embedGarminLibrary(project, targetName) {
+  const targets = project.pbxNativeTargetSection();
+  const uuid = Object.keys(targets).find((key) => {
+    const target = targets[key];
+    return typeof target === 'object' && String(target.name).replace(/"/g, '') === targetName;
+  });
+  if (!uuid) throw new Error(`Could not find the app target "${targetName}" in the Xcode project to add Garmin's library to.`);
+
+  const scripts = project.hash.project.objects.PBXShellScriptBuildPhase || {};
+  const already = (targets[uuid].buildPhases || []).some((phase) => String(scripts[phase.value] && scripts[phase.value].name).replace(/"/g, '') === PHASE_NAME);
+  if (already) return false;
+
+  project.addBuildPhase([], 'PBXShellScriptBuildPhase', PHASE_NAME, uuid, {
+    shellPath: '/bin/sh',
+    shellScript: PHASE_SCRIPT,
+    inputPaths: [],
+    outputPaths: [],
+    alwaysOutOfDate: true,
+  });
+  return true;
+}
+
 function withGarminFramework(config) {
-  return withDangerousMod(config, [
+  const fetched = withDangerousMod(config, [
     'ios',
     async (cfg) => {
       ensureFramework(cfg.modRequest.projectRoot);
       return cfg;
     },
   ]);
+  return withXcodeProject(fetched, (cfg) => {
+    embedGarminLibrary(cfg.modResults, cfg.modRequest.projectName);
+    return cfg;
+  });
 }
 
 module.exports = withGarminFramework;
 module.exports.ensureFramework = ensureFramework;
 module.exports.destinationFor = destinationFor;
+module.exports.embedGarminLibrary = embedGarminLibrary;
+module.exports.PHASE_NAME = PHASE_NAME;
+module.exports.PHASE_SCRIPT = PHASE_SCRIPT;
 module.exports.VERSION = VERSION;

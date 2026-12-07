@@ -92,6 +92,12 @@ describe('embedGarminLibrary', () => {
     expect(() => embedGarminLibrary(load(), 'NoSuchTarget')).toThrow(/Could not find the app target/);
   });
 
+  test('the copy leaves out headers and modules and signs with the build\'s own flags, like CocoaPods does', () => {
+    expect(PHASE_SCRIPT).toContain('--filter "- Headers"');
+    expect(PHASE_SCRIPT).toContain('--filter "- Modules"');
+    expect(PHASE_SCRIPT).toContain('${OTHER_CODE_SIGN_FLAGS:-}');
+  });
+
   test('the script picks the simulator or device slice, and fails loudly if the library is missing', () => {
     expect(PHASE_SCRIPT).toContain('iphonesimulator');
     expect(PHASE_SCRIPT).toContain('ios-arm64_x86_64-simulator');

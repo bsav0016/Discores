@@ -126,6 +126,33 @@ jobs:
           otool -L "$APP/Discores" | grep -i connectiq || echo "(the app binary does not name ConnectIQ directly)"
           otool -l "$APP/Discores" | grep -A2 LC_RPATH
 
+      # What Apple's own troubleshooting note (TN2432) lists as the usual causes of "errors occurred in the app thinning process",
+      # run over the finished app. A real upload still has the last word; this catches the known problems here, for free.
+      - name: Apple's app thinning checklist (TN2432)
+        if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name 'Discores.app' | head -n 1)
+          FAIL=0
+          echo "--- the library inside the app (should have no Headers or Modules)"
+          ls -la "$APP/Frameworks/ConnectIQ.framework" | head -12
+          [ -d "$APP/Frameworks/ConnectIQ.framework/Headers" ] && { echo "PROBLEM: Headers inside the framework"; FAIL=1; }
+          [ -d "$APP/Frameworks/ConnectIQ.framework/Modules" ] && { echo "PROBLEM: Modules inside the framework"; FAIL=1; }
+          echo "--- every Info.plist is valid, names an executable that exists, and lists only iPhoneOS or watchOS"
+          while IFS= read -r plist; do
+            dir=$(dirname "$plist")
+            plutil -lint "$plist" >/dev/null || { echo "PROBLEM: bad plist $plist"; FAIL=1; continue; }
+            exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$plist" 2>/dev/null || true)
+            if [ -n "$exe" ] && [ ! -f "$dir/$exe" ]; then echo "PROBLEM: $plist names missing executable $exe"; FAIL=1; fi
+            if /usr/libexec/PlistBuddy -c "Print :CFBundleSupportedPlatforms" "$plist" 2>/dev/null | grep -qi simulator; then echo "PROBLEM: simulator platform in $plist"; FAIL=1; fi
+          done < <(find "$APP" -name Info.plist -not -path "*/Assets.car/*")
+          echo "--- no static libraries or debug symbols inside the app"
+          find "$APP" \( -name '*.a' -o -name '*.dSYM' \) | tee /tmp/bad.txt; [ -s /tmp/bad.txt ] && FAIL=1
+          echo "--- every binary has the same architecture"
+          for f in "$APP/Discores" "$APP"/Frameworks/*.framework/*; do
+            [ -f "$f" ] && file "$f" | grep -q "Mach-O" && echo "$(lipo -archs "$f" 2>/dev/null)  $f"
+          done | sort | awk '{print $1}' | uniq -c
+          exit $FAIL
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

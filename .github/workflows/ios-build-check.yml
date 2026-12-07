@@ -67,6 +67,10 @@ jobs:
           cat targets/watch/Assets.xcassets/AppIcon.appiconset/Contents.json || true
           grep -n "ASSETCATALOG_COMPILER_APPICON_NAME\|DiscoresWatch" ios/Discores.xcodeproj/project.pbxproj | head -20
 
+      - name: What CocoaPods wrote about Garmin's library
+        run: |
+          grep -rn "ConnectIQ\|GarminCiq" "ios/Pods/Target Support Files/Pods-Discores/" | cut -c1-300 | head -40
+
       # Garmin's pod on its own, so a problem somewhere else in the app cannot hide a problem here.
       - name: Build only the Garmin pod
         run: |

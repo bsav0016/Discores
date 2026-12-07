@@ -29,5 +29,12 @@ Pod::Spec.new do |s|
     'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]' => '$(inherited) "${PODS_TARGET_SRCROOT}/Frameworks/ConnectIQ.xcframework/ios-arm64_x86_64-simulator"',
   }
   # Garmin's documentation asks for this linker flag in the app that uses the library (it has Objective-C categories).
-  s.user_target_xcconfig = { 'OTHER_LDFLAGS' => '$(inherited) -ObjC' }
+  #
+  # The app itself imports this pod (through the generated ExpoModulesProvider), and this pod's Swift interface names ConnectIQ,
+  # so the app needs the same search path. ${PODS_ROOT} is app/ios/Pods, so ../../ is the app folder.
+  s.user_target_xcconfig = {
+    'OTHER_LDFLAGS' => '$(inherited) -ObjC',
+    'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]' => '$(inherited) "${PODS_ROOT}/../../modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework/ios-arm64"',
+    'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]' => '$(inherited) "${PODS_ROOT}/../../modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework/ios-arm64_x86_64-simulator"',
+  }
 end

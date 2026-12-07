@@ -4,7 +4,7 @@ the web pages match. HTML comments like this one are not shown to readers.
 -->
 # Privacy Policy
 
-Effective December 5, 2026
+Effective December 7, 2026
 
 Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). This policy explains what we collect, why, who can see it, and how to delete it. You can reach us at savidgeapps@gmail.com.
 
@@ -13,6 +13,7 @@ Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). Thi
 - We collect only what the app needs: an account, a name, your birth year, and your rounds and scores.
 - We do not show ads, sell your data, or track you across other apps or websites.
 - We use your location only when you ask: to place a course you add, or if you turn on throw tracking in a round. Throw positions are private to you and deleted with the round or your account. Courses are found by searching their name.
+- The optional Garmin watch app keeps your scores on the watch and talks only to the Discores app on your phone. We never receive your watch's heart rate, activity or Garmin account data.
 - If you change the holes or pars of a round, they can be suggested to the course. Suggestions are never shown with your name, and only take effect when another player agrees.
 - Notifications are optional. If you turn them on, we keep a token for your phone and send short messages that show a name and nothing else.
 - When something goes wrong in the app, a short error report may be sent to us. It contains no name, email, account identifier or scores.
@@ -49,6 +50,8 @@ Discores is a free disc golf score tracker run by Savidge Apps ("we", "us"). Thi
 **Tracking your throws.** In a round you score yourself, you can turn on "Track my throws". It is off by default and only for your own seat; the other players' scores are typed in as usual. When it is on, tapping Throw or Holed reads your phone's precise location once, only while the app is open, and saves it with the round to show how far each throw went. We never read your location in the background. The phone first asks your permission, and the feature does not work without precise location. While you are signed in, these positions are also saved to your account with the round, so they come back on a new phone. Only you can read them: not the friends in the round, not other players, and they are not used for anything else, shared or sold. If you use the app without an account they stay on your phone. They are deleted when you delete the round or your account.
 
 **Camera.** If you tap "Scan a friend's QR code", the app uses the camera to read the code. Nothing is recorded, saved or sent.
+
+**Garmin watch app (optional).** If you install the Discores app on a Garmin watch, it keeps the round you are scoring (the course name, pars and your scores, and the last 20 finished rounds) in the watch's own storage until you delete the app. If you tap "Start on watch" in the Discores phone app, your round is sent over Bluetooth, through Garmin Connect on your phone, to the watch, and the scores you enter there are sent back the same way to the round on your phone; they are treated exactly like scores you type in. The watch does not send anything to our servers. The watch app can also record the round as an activity in your own Garmin Connect account (time, heart rate and, on watches that have it, a GPS track, with a lap for each hole); Garmin keeps that under your Garmin account and its own privacy policy, we never receive it, and you can turn it off in the app's settings in Garmin Connect. If you choose "track throws" for a round, the phone asks you first, and the watch asks you again; then the watch reads its position only when you tap Throw or Holed and sends it to the phone, where it is treated like throw positions you record on the phone (see "Tracking your throws" above). You can take a throw back on the watch.
 
 **Guest mode.** If you use the app without an account, your rounds stay on your phone and nothing is sent to us. If you later create or sign in to an account, the app asks before it adds those rounds to it.
 

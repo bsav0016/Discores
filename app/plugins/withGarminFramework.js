@@ -60,9 +60,11 @@ const PHASE_SCRIPT = [
   'DEST="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"',
   'if [ ! -d "${SRC}" ]; then echo "error: Garmin library not found at ${SRC}"; exit 1; fi',
   'mkdir -p "${DEST}"',
-  'rsync -a --delete "${SRC}" "${DEST}/"',
+  // The same copy CocoaPods and Xcode do for any embedded framework: leave out the header and module files (an app has no use
+  // for them, and Apple's processing of the uploaded app stopped at "app thinning" with them in).
+  'rsync -a --delete --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "${SRC}" "${DEST}/"',
   'if [ -n "${EXPANDED_CODE_SIGN_IDENTITY}" ] && [ "${CODE_SIGNING_ALLOWED}" != "NO" ]; then',
-  '  /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" --preserve-metadata=identifier,entitlements,flags "${DEST}/ConnectIQ.framework"',
+  '  /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" ${OTHER_CODE_SIGN_FLAGS:-} --preserve-metadata=identifier,entitlements "${DEST}/ConnectIQ.framework"',
   'fi',
 ].join('\\n');
 

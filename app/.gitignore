@@ -45,3 +45,6 @@ yarn-error.*
 # Gradle output of the local Android module
 /modules/garmin-ciq/android/build
 /modules/garmin-ciq/android/.gradle
+
+# Garmin's iOS library is fetched at build time (their licence does not allow keeping a copy here)
+/modules/garmin-ciq/ios/Frameworks

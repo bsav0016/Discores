@@ -13,6 +13,11 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.source_files   = '**/*.{h,m,swift}'
-  # Garmin's licence does not let us keep their framework in this repo, so the build fetches it from Garmin's own package.
-  spm_dependency(s, url: 'https://github.com/garmin/connectiq-companion-app-sdk-ios', requirement: { kind: 'upToNextMajorVersion', minimumVersion: '1.8.0' }, products: ['ConnectIQ'])
+  # Garmin's library is a DYNAMIC framework, so it must be copied into the app. Declaring it here makes CocoaPods do that
+  # (React Native's spm_dependency links it but never embeds it, which crashed the first TestFlight build at launch with
+  # "Library not loaded: @rpath/ConnectIQ.framework/ConnectIQ"). Garmin's licence does not let us keep a copy in this repo, so
+  # plugins/withGarminFramework.js fetches it into Frameworks/ when the iOS project is generated.
+  s.vendored_frameworks = 'Frameworks/ConnectIQ.xcframework'
+  # Garmin's documentation asks for this linker flag in the app that uses the library (it has Objective-C categories).
+  s.user_target_xcconfig = { 'OTHER_LDFLAGS' => '$(inherited) -ObjC' }
 end

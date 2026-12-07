@@ -1,0 +1,95 @@
+name: iOS build check
+
+# Builds the iPhone app on a Mac the way the build service does (generate the project, install the pods, compile for a device
+# with signing switched off) and checks what ends up in the app. It exists because the iOS project cannot be built on Windows, and a
+# real build through EAS takes 20 to 30 minutes and an owner at the keyboard. Here a bad change shows up in a log, with no owner.
+#
+# It does NOT run on pull requests (a Mac build is slow). Run it by hand (Actions tab, "Run workflow") or by pushing a branch named
+# ios-ci/anything. Nothing here uses secrets and nothing is uploaded to Apple.
+on:
+  push:
+    branches: ['ios-ci/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+  CI: '1'
+
+jobs:
+  ios:
+    name: build the iPhone app
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Tools in use
+        run: |
+          xcodebuild -version
+          pod --version
+          node --version
+
+      # Same step the build service runs: writes ios/, runs the config plugins (including the one that fetches Garmin's library),
+      # and installs the pods.
+      - name: Generate the iOS project and install the pods
+        run: npx expo prebuild --platform ios 2>&1 | tee prebuild.log
+
+      - name: Garmin's library is where the pod expects it
+        run: |
+          ls -la modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework
+          file modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework/ios-arm64/ConnectIQ.framework/ConnectIQ
+
+      - name: Build for a device, without signing
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/Discores.xcworkspace \
+            -scheme Discores \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee xcodebuild.log | tail -n 60
+
+      # The launch crash in TestFlight was "Library not loaded: @rpath/ConnectIQ.framework/ConnectIQ": the app has to carry it.
+      - name: Garmin's library is inside the app, and the app can find it
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name 'Discores.app' | head -n 1)
+          echo "app: $APP"
+          ls -la "$APP/Frameworks" || { echo "NO Frameworks folder in the app"; exit 1; }
+          test -f "$APP/Frameworks/ConnectIQ.framework/ConnectIQ" || { echo "ConnectIQ.framework is NOT embedded"; exit 1; }
+          otool -L "$APP/Discores" | grep -i connectiq || echo "(the app binary does not name ConnectIQ directly)"
+          otool -l "$APP/Discores" | grep -A2 LC_RPATH
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-build-logs
+          path: |
+            app/prebuild.log
+            app/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7

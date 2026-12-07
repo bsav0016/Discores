@@ -12,7 +12,10 @@ Pod::Spec.new do |s|
   s.source         = { :git => '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files   = '**/*.{h,m,swift}'
+  # Only the files that sit directly in this folder. A recursive pattern (**) also picked up the headers INSIDE Garmin's library in
+  # Frameworks/, which made the build fail with "'ConnectIQ.h' file not found / could not build module 'GarminCiq'".
+  s.source_files   = '*.{h,m,swift}'
+  s.exclude_files  = 'Frameworks/**/*'
   # Garmin's library is a DYNAMIC framework, so it must be copied into the app. Declaring it here makes CocoaPods do that
   # (React Native's spm_dependency links it but never embeds it, which crashed the first TestFlight build at launch with
   # "Library not loaded: @rpath/ConnectIQ.framework/ConnectIQ"). Garmin's licence does not let us keep a copy in this repo, so

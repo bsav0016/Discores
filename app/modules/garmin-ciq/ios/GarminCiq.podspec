@@ -21,6 +21,20 @@ Pod::Spec.new do |s|
   # "Library not loaded: @rpath/ConnectIQ.framework/ConnectIQ"). Garmin's licence does not let us keep a copy in this repo, so
   # plugins/withGarminFramework.js fetches it into Frameworks/ when the iOS project is generated.
   s.vendored_frameworks = 'Frameworks/ConnectIQ.xcframework'
+  # CocoaPods puts every OTHER pod's vendored framework on this pod's search path, but not its own, so `import ConnectIQ` in the
+  # Swift file failed with "Unable to resolve module dependency: 'ConnectIQ'". Point at the right slice of the library for a
+  # device or for the simulator. (Found with the Mac build check, .github/workflows/ios-build-check.yml.)
+  s.pod_target_xcconfig = {
+    'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]' => '$(inherited) "${PODS_TARGET_SRCROOT}/Frameworks/ConnectIQ.xcframework/ios-arm64"',
+    'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]' => '$(inherited) "${PODS_TARGET_SRCROOT}/Frameworks/ConnectIQ.xcframework/ios-arm64_x86_64-simulator"',
+  }
   # Garmin's documentation asks for this linker flag in the app that uses the library (it has Objective-C categories).
-  s.user_target_xcconfig = { 'OTHER_LDFLAGS' => '$(inherited) -ObjC' }
+  #
+  # The app itself imports this pod (through the generated ExpoModulesProvider), and this pod's Swift interface names ConnectIQ,
+  # so the app needs the same search path. ${PODS_ROOT} is app/ios/Pods, so ../../ is the app folder.
+  s.user_target_xcconfig = {
+    'OTHER_LDFLAGS' => '$(inherited) -ObjC',
+    'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]' => '$(inherited) "${PODS_ROOT}/../../modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework/ios-arm64"',
+    'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]' => '$(inherited) "${PODS_ROOT}/../../modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework/ios-arm64_x86_64-simulator"',
+  }
 end

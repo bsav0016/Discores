@@ -1,7 +1,8 @@
-// The messages between the Discores phone app and the Discores watch app (Garmin), and the rules for what the phone does
-// with them. Pure: no phone APIs, no Bluetooth. The native Garmin module (a later stage) only carries these messages; every
-// decision is made here, where it can be tested. The watch side of the same contract is garmin/source/Protocol.mc, and
-// garmin/DESIGN.md explains the whole design.
+// The messages between the Discores phone app and its watch apps (Garmin and Apple Watch), and the rules for what the phone
+// does with them — shared by both, since a message means the same thing regardless of which watch sent it (see
+// sync/watchLink.ts). Pure: no phone APIs, no Bluetooth. The native modules only carry these messages; every decision is made
+// here, where it can be tested. Garmin's side of the same contract is garmin/source/Protocol.mc (garmin/DESIGN.md explains the
+// whole design); Apple Watch's is app/targets/watch/WatchProtocol.swift (no throw tracking there).
 //
 // Why so strict: a message from the watch is input from outside the app, so it is checked field by field before anything is
 // written, and a score from the watch can never overwrite a newer one made on the phone (the watch may send a score late, after

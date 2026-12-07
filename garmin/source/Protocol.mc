@@ -1,8 +1,9 @@
 import Toybox.Lang;
 
 // The messages between this watch app and the Discores phone app. The phone side of the same contract (and the rules for what
-// the phone does with each message) is app/src/domain/watchLink.ts; garmin/DESIGN.md explains the design. Keep the two in step:
-// both test suites use the same example messages.
+// the phone does with each message) is app/src/domain/watchLink.ts; garmin/DESIGN.md explains the design. Apple Watch speaks
+// the shared score/hello/finish/start subset of this same contract (no throw tracking) — see
+// app/targets/watch/WatchProtocol.swift. Keep all three in step: their test suites use the same example messages.
 //
 // Every message is a small dictionary with short keys, because Garmin's messaging carries only dictionaries, arrays, strings and
 // numbers, and every one carries "v" (the protocol version) so either side can refuse a version it does not know.

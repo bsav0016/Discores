@@ -60,7 +60,30 @@ jobs:
           ls -la modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework
           file modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework/ios-arm64/ConnectIQ.framework/ConnectIQ
 
+      - name: What the watch app's icon folder holds
+        run: |
+          find targets/watch -maxdepth 4 | sort
+          for f in targets/watch/Assets.xcassets/AppIcon.appiconset/*; do echo "== $f"; (file "$f"; ls -la "$f"); done
+          cat targets/watch/Assets.xcassets/AppIcon.appiconset/Contents.json || true
+          grep -n "ASSETCATALOG_COMPILER_APPICON_NAME\|DiscoresWatch" ios/Discores.xcodeproj/project.pbxproj | head -20
+
+      # Garmin's pod on its own, so a problem somewhere else in the app cannot hide a problem here.
+      - name: Build only the Garmin pod
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/Discores.xcworkspace \
+            -scheme GarminCiq \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-garmin \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee xcodebuild-garmin.log | grep -E "error:|warning: .*(ConnectIQ|Garmin)|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" xcodebuild-garmin.log
+
       - name: Build for a device, without signing
+        if: always()
         run: |
           set -o pipefail
           xcodebuild \
@@ -91,5 +114,6 @@ jobs:
           path: |
             app/prebuild.log
             app/xcodebuild.log
+            app/xcodebuild-garmin.log
           if-no-files-found: ignore
           retention-days: 7

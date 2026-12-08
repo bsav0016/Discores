@@ -55,6 +55,14 @@ jobs:
       - name: Generate the iOS project and install the pods
         run: npx expo prebuild --platform ios 2>&1 | tee prebuild.log
 
+      - name: How the Podfile decides on prebuilt packages
+        run: |
+          env | grep -i "expo\|rct_" || echo "(no EXPO or RCT variables in the environment)"
+          echo "--- Podfile.properties.json"; cat ios/Podfile.properties.json
+          echo "--- Podfile"; cat ios/Podfile
+          echo "--- every place in the project that mentions the switch"
+          grep -rn "EXPO_USE_PRECOMPILED_MODULES" ios/Podfile ios/Podfile.properties.json 2>/dev/null || echo "(not in the Podfile)"
+
       - name: Garmin's library is where the pod expects it
         run: |
           ls -la modules/garmin-ciq/ios/Frameworks/ConnectIQ.xcframework

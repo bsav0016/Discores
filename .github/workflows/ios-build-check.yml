@@ -164,3 +164,80 @@ jobs:
             app/xcodebuild-garmin.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # Starts the app in an iPhone simulator and checks it is still running after 25 seconds. A crash at launch (the TestFlight crash was
+  # "Library not loaded") shows up here, with the crash report, without anyone installing anything.
+  simulator-launch:
+    name: launch the app in a simulator
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: app
+    env:
+      # public values, the same ones eas.json gives the real builds
+      EXPO_PUBLIC_SUPABASE_URL: https://ygewircfvsadazpwxquv.supabase.co
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_hNEPsTUi35seVWuazSnWCw_eERzQ32b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate the iOS project and install the pods
+        run: npx expo prebuild --platform ios 2>&1 | tail -n 5
+
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/Discores.xcworkspace \
+            -scheme Discores \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee xcodebuild-sim.log | tail -n 15
+
+      - name: Install and launch it, then see whether it is still running
+        run: |
+          APP=$(find build-sim/Build/Products -maxdepth 2 -name 'Discores.app' | head -n 1)
+          echo "app: $APP"
+          ls "$APP/Frameworks" | head -30
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          phones=[x for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name'] and x['isAvailable']]
+          print(phones[-1]['udid'])")
+          echo "simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch --terminate-running-process "$UDID" com.discores.app | tee launch.txt
+          sleep 25
+          xcrun simctl io "$UDID" screenshot launch.png
+          echo "--- is the app still running?"
+          if xcrun simctl spawn "$UDID" launchctl list | grep -i "com.discores.app"; then echo "RUNNING"; else echo "NOT RUNNING"; touch crashed.flag; fi
+          echo "--- crash reports"
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i discores || echo "(none)"
+          for f in ~/Library/Logs/DiagnosticReports/Discores*; do [ -f "$f" ] && { echo "== $f"; head -c 6000 "$f"; }; done
+          test ! -f crashed.flag
+
+      - name: Keep the screenshot and crash reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-launch
+          path: |
+            app/launch.png
+            app/xcodebuild-sim.log
+          if-no-files-found: ignore
+          retention-days: 7

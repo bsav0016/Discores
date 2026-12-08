@@ -68,6 +68,7 @@
       "./plugins/withOptionalHardware",
       "./plugins/withGarminLink",
       "./plugins/withGarminFramework",
+      "./plugins/withSourceBuiltExpoModules",
       [
         "expo-splash-screen",
         {

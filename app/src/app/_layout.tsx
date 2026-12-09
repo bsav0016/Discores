@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { scrubMessage } from '@/lib/scrub';
 import { installGlobalErrorHandler, report } from '@/lib/telemetry';
 import { Button, colors, s } from '@/lib/ui';
 
@@ -26,6 +27,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
       <Text style={s.body}>
         Your rounds are safe on this phone. Try again, and if it keeps happening, close and reopen the app.
       </Text>
+      <Text style={s.muted} selectable>{scrubMessage(error)}</Text>
       <Button title="Try again" onPress={() => void retry()} />
     </View>
   );
@@ -100,6 +102,7 @@ function Routes() {
         <Stack.Screen name="person/[id]" options={{ title: 'Person' }} />
         <Stack.Screen name="confirm-rounds" options={{ title: 'Confirm scores' }} />
         <Stack.Screen name="change-password" options={{ title: 'Change password' }} />
+        <Stack.Screen name="device-select-resp" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="scan" options={{ title: 'Scan QR code', presentation: 'modal' }} />
         <Stack.Screen name="friend/[code]" options={{ title: 'Friend invite', presentation: 'modal' }} />
       </Stack.Protected>

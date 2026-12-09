@@ -3,7 +3,7 @@ let mockPresent = true;
 jest.mock('../../modules/garmin-ciq', () => ({ __esModule: true, get default() { return mockPresent ? mockModule : null; } }));
 jest.mock('react-native', () => ({ Linking: { addEventListener: jest.fn(() => ({ remove: jest.fn() })) } }));
 
-import { chooseWatch, sendToWatch, startWatchLink, watchLinkAvailable } from './garminLink';
+import { asGarminReturn, chooseWatch, sendToWatch, startWatchLink, watchLinkAvailable } from './garminLink';
 
 const ROUND = '3f2b8c1e-5d4a-4e6b-9a7c-0123456789ab';
 
@@ -58,5 +58,14 @@ describe('with the native module', () => {
     expect(mockModule.start).toHaveBeenCalledWith('discores-ciq');
     stop();
     expect(remove).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('the return link from Garmin Connect', () => {
+  it('is given our scheme, whichever scheme it arrived with, and other links are left alone', () => {
+    const query = '?ciqApp=Connect&d0ID=1&d0Model=v%C3%ADvoactive%204S';
+    expect(asGarminReturn(`discores:///device-select-resp${query}`)).toBe(`discores-ciq://device-select-resp${query}`);
+    expect(asGarminReturn(`discores-ciq://device-select-resp${query}`)).toBe(`discores-ciq://device-select-resp${query}`);
+    expect(asGarminReturn('discores://friend/ABC123')).toBe('discores://friend/ABC123');
   });
 });

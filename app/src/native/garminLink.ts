@@ -13,6 +13,15 @@ export type SendResult = 'sent' | 'failed' | 'no-watch' | 'unavailable';
 /** True when this build can talk to a watch. */
 export const watchLinkAvailable = (): boolean => GarminCiq != null;
 
+/**
+ * Garmin Connect's answer to "which watch?" is a link ending in device-select-resp. The native side only accepts a link whose
+ * scheme is ours (GARMIN_URL_SCHEME), but the phone can deliver it under the app's other scheme, so a link that is Garmin's
+ * answer is given our scheme here. Any other link is left alone.
+ */
+export function asGarminReturn(url: string): string {
+  return /^[a-z][a-z0-9+.-]*:\/*device-select-resp/i.test(url) ? url.replace(/^[a-z][a-z0-9+.-]*:\/*/i, `${GARMIN_URL_SCHEME}://`) : url;
+}
+
 let started = false;
 
 /**
@@ -39,7 +48,7 @@ export function startWatchLink(onMessage: (m: WatchMessage) => void, onStatus?: 
     GarminCiq.addListener('onStatus', (e) => onStatus?.(!!e?.connected)),
   ];
   const link = Linking.addEventListener('url', ({ url }) => {
-    GarminCiq?.handleUrl(url);
+    GarminCiq?.handleUrl(asGarminReturn(url));
   });
   return () => {
     subs.forEach((s) => s.remove());

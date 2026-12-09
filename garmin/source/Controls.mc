@@ -1,5 +1,6 @@
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.WatchUi;
 
 // How a score is changed on a watch that has no Up and Down buttons (the vivoactive and Venu lines have only Start and Back).
 // Those watches show two big on-screen buttons, - and +, either side of the stroke number. The tap targets are generous (about a
@@ -25,6 +26,14 @@ module Controls {
             }
         }
         return false;
+    }
+
+    /** The delegate to give the system for a screen: on a touch watch with no Up/Down buttons the raw-input one, otherwise the screen's own. */
+    function wrap(core as WatchUi.BehaviorDelegate) as WatchUi.InputDelegate {
+        if (needsTouch()) {
+            return new TouchDelegate(core);
+        }
+        return core;
     }
 
     /** -1 if the tap is on the minus button, +1 on the plus button, 0 anywhere else. */

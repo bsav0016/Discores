@@ -472,3 +472,40 @@ function twoSelectsAtOnceCountOnce(logger as Logger) as Boolean {
     Test.assertEqual(view.round.hole, 1);                   // moved on once, not twice
     return true;
 }
+
+(:test)
+function theTouchDelegateMapsEachButtonAndNeverTurnsATapIntoStart(logger as Logger) as Boolean {
+    Application.Storage.clearValues();
+    var view = new HoleView(newRound());
+    var core = new HoleDelegate(view);
+    core.tapGuardMs = 0;
+    core.selectDebounceMs = 0;
+    var touch = new TouchDelegate(core);
+
+    touch.onTap(null as ClickEvent);                       // a tap is not START
+    Test.assertEqual(view.round.hole, 0);
+    Test.assertEqual(view.round.scoredCount(), 0);
+
+    Test.assert(touch.press(WatchUi.KEY_START));            // the vivoactive's START key
+    Test.assertEqual(view.round.hole, 1);
+    Test.assert(touch.press(WatchUi.KEY_ENTER));            // the usual one
+    Test.assertEqual(view.round.hole, 2);
+    Test.assert(touch.press(WatchUi.KEY_ESC));              // BACK goes to the previous hole
+    Test.assertEqual(view.round.hole, 1);
+    Test.assert(!touch.press(WatchUi.KEY_LIGHT));           // a key the screen does not use is left to the system
+    Test.assert(touch.onSwipe(null as SwipeEvent));
+    return true;
+}
+
+(:test)
+function onATouchWatchTheScreensGetTheRawInputDelegate(logger as Logger) as Boolean {
+    var view = new HoleView(newRound());
+    var delegate = Controls.wrap(new HoleDelegate(view));
+    if (Controls.needsTouch()) {
+        Test.assert(delegate instanceof TouchDelegate);
+    } else {
+        Test.assert(delegate instanceof HoleDelegate);
+    }
+    return true;
+}
+

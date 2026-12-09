@@ -56,7 +56,7 @@ class StartDelegate extends WatchUi.BehaviorDelegate {
         var round = new Round(SampleCourse.NAME, SampleCourse.PARS, Time.now().value());
         RoundStore.save(round);
         var view = new HoleView(round);
-        WatchUi.switchToView(view, new HoleDelegate(view), WatchUi.SLIDE_LEFT);
+        WatchUi.switchToView(view, Controls.wrap(new HoleDelegate(view)), WatchUi.SLIDE_LEFT);
         return true;
     }
 

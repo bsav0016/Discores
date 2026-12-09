@@ -153,7 +153,7 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         if (round.isLastHole()) {
             RoundStore.save(round);
             var summary = new SummaryView(round);
-            WatchUi.switchToView(summary, new SummaryDelegate(summary), WatchUi.SLIDE_LEFT);
+            WatchUi.switchToView(summary, Controls.wrap(new SummaryDelegate(summary)), WatchUi.SLIDE_LEFT);
         } else {
             round.hole += 1;
             changed();
@@ -172,7 +172,7 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
             RoundStore.clear();
             Recorder.discard();
             Tracker.stop();
-            WatchUi.switchToView(new StartView(null), new StartDelegate(), WatchUi.SLIDE_RIGHT);
+            WatchUi.switchToView(new StartView(null), Controls.wrap(new StartDelegate()), WatchUi.SLIDE_RIGHT);
         } else {
             view.armed = HoleView.DISCARD;
             WatchUi.requestUpdate();
@@ -190,7 +190,7 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         if (view.armed == HoleView.FINISH) {
             RoundStore.save(round);
             var summary = new SummaryView(round);
-            WatchUi.switchToView(summary, new SummaryDelegate(summary), WatchUi.SLIDE_LEFT);
+            WatchUi.switchToView(summary, Controls.wrap(new SummaryDelegate(summary)), WatchUi.SLIDE_LEFT);
         } else {
             view.armed = HoleView.FINISH;
             WatchUi.requestUpdate();
@@ -206,7 +206,7 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         if (round.isLastHole()) {
             RoundStore.save(round);
             var summary = new SummaryView(round);
-            WatchUi.switchToView(summary, new SummaryDelegate(summary), WatchUi.SLIDE_LEFT);
+            WatchUi.switchToView(summary, Controls.wrap(new SummaryDelegate(summary)), WatchUi.SLIDE_LEFT);
         } else {
             round.hole += 1;
             changed();

@@ -58,14 +58,14 @@ class SummaryDelegate extends WatchUi.BehaviorDelegate {
         RoundStore.finish(round);
         Recorder.save();
         Tracker.stop();
-        WatchUi.switchToView(new StartView(saved ? "Round saved" : null), new StartDelegate(), WatchUi.SLIDE_RIGHT);
+        WatchUi.switchToView(new StartView(saved ? "Round saved" : null), Controls.wrap(new StartDelegate()), WatchUi.SLIDE_RIGHT);
         return true;
     }
 
     // BACK: edit the last hole again.
     function onBack() as Boolean {
         var holeView = new HoleView(round);
-        WatchUi.switchToView(holeView, new HoleDelegate(holeView), WatchUi.SLIDE_RIGHT);
+        WatchUi.switchToView(holeView, Controls.wrap(new HoleDelegate(holeView)), WatchUi.SLIDE_RIGHT);
         return true;
     }
 
@@ -74,7 +74,7 @@ class SummaryDelegate extends WatchUi.BehaviorDelegate {
             RoundStore.clear();
             Recorder.discard();
             Tracker.stop();
-            WatchUi.switchToView(new StartView(null), new StartDelegate(), WatchUi.SLIDE_RIGHT);
+            WatchUi.switchToView(new StartView(null), Controls.wrap(new StartDelegate()), WatchUi.SLIDE_RIGHT);
         } else {
             view.discardArmed = true;
             WatchUi.requestUpdate();

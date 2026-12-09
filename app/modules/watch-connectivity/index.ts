@@ -3,7 +3,7 @@
 // what a message means, and the typed wrapper around this transport, live in src/native/appleWatchLink.ts, the
 // same split Garmin uses (modules/garmin-ciq is its raw binding, src/native/garminLink.ts is its typed wrapper).
 import { Platform } from 'react-native';
-import { requireNativeModule, EventEmitter, type EventSubscription } from 'expo-modules-core';
+import { requireOptionalNativeModule, EventEmitter, type EventSubscription } from 'expo-modules-core';
 
 type NativeModule = {
   isSupported(): boolean;
@@ -13,7 +13,8 @@ type NativeModule = {
 
 type EventMap = { onWatchMessage: (message: Record<string, unknown>) => void };
 
-const native: NativeModule | null = Platform.OS === 'ios' ? requireNativeModule('WatchConnectivity') : null;
+// Optional: a build without the module (Expo Go, an older build) must not crash when a screen imports this file.
+const native: NativeModule | null = Platform.OS === 'ios' ? requireOptionalNativeModule<NativeModule>('WatchConnectivity') : null;
 const emitter: EventEmitter<EventMap> | null = native ? new EventEmitter<EventMap>(native as any) : null;
 
 let activated = false;

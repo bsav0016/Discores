@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { setTrackShots } from '@/db/local';
 import { applyWatchMessages, startMessageFor } from '@/sync/watchLink';
 import { chooseWatch, sendToWatch, startWatchLink, watchLinkAvailable } from '@/native/garminLink';
+
+// Set once the player has used a Garmin watch with Discores; until then Garmin's library is not started at all.
+const USED_KEY = 'discores.garminUsed';
 
 type WatchRound = { track_shots?: boolean; id: string; course_name: string; pars: number[]; finished_at: string | null; live: boolean; shared: boolean };
 
@@ -13,12 +17,17 @@ type WatchRound = { track_shots?: boolean; id: string; course_name: string; pars
  */
 export function useGarminWatch(ownerId: string | null, round: WatchRound | null, onChanged: () => void) {
   const [onWatch, setOnWatch] = useState(false);
+  const [used, setUsed] = useState(false);
   const latest = useRef({ ownerId, round, onChanged, onWatch });
   latest.current = { ownerId, round, onChanged, onWatch };
   const roundId = round?.id;
 
   useEffect(() => {
-    if (!roundId || !ownerId) return;
+    SecureStore.getItemAsync(USED_KEY).then((v) => setUsed(v === '1')).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!roundId || !ownerId || !used) return;
     return startWatchLink(
       (m) => {
         const { ownerId: owner, round: current, onChanged: changed, onWatch: active } = latest.current;
@@ -37,7 +46,7 @@ export function useGarminWatch(ownerId: string | null, round: WatchRound | null,
         if (start) void sendToWatch(start);
       },
     );
-  }, [roundId, ownerId]);
+  }, [roundId, ownerId, used]);
 
   /** Asked every round, and "No" unless the player says yes: the watch then records where each throw starts, from its GPS. */
   const askToTrack = useCallback((): Promise<boolean> => {
@@ -56,6 +65,8 @@ export function useGarminWatch(ownerId: string | null, round: WatchRound | null,
 
   const startOnWatch = useCallback(async () => {
     if (!round || !startMessageFor(round)) return;
+    setUsed(true);
+    SecureStore.setItemAsync(USED_KEY, '1').catch(() => {});
     const track = await askToTrack();
     const start = startMessageFor(round, track);
     if (!start) return;

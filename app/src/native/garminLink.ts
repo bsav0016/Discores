@@ -13,10 +13,24 @@ export type SendResult = 'sent' | 'failed' | 'no-watch' | 'unavailable';
 /** True when this build can talk to a watch. */
 export const watchLinkAvailable = (): boolean => GarminCiq != null;
 
+let started = false;
+
+/**
+ * Starts Garmin's library, once. It is not started when the app opens or when a round opens, only when the player uses a Garmin
+ * watch (taps Start on watch, or has done so before), so a phone that has no Garmin watch never runs Garmin's code.
+ */
+export function ensureLink(): boolean {
+  if (!GarminCiq) return false;
+  if (!started) {
+    started = true;
+    GarminCiq.start(GARMIN_URL_SCHEME);
+  }
+  return true;
+}
+
 /** Starts the link and listens for Garmin Connect's return after the player chooses a watch. Returns a function that stops it. */
 export function startWatchLink(onMessage: (m: WatchMessage) => void, onStatus?: (connected: boolean) => void): () => void {
-  if (!GarminCiq) return () => {};
-  GarminCiq.start(GARMIN_URL_SCHEME);
+  if (!ensureLink() || !GarminCiq) return () => {};
   const subs = [
     GarminCiq.addListener('onMessage', (e) => {
       const parsed = parseWatchMessage(e?.message, Math.floor(Date.now() / 1000));
@@ -35,13 +49,13 @@ export function startWatchLink(onMessage: (m: WatchMessage) => void, onStatus?: 
 
 /** Opens Garmin Connect so the player can choose their watch. False when this build has no watch link. */
 export function chooseWatch(): boolean {
-  if (!GarminCiq) return false;
+  if (!ensureLink() || !GarminCiq) return false;
   GarminCiq.chooseWatch();
   return true;
 }
 
 export async function sendToWatch(message: Record<string, unknown>): Promise<SendResult> {
-  if (!GarminCiq) return 'unavailable';
+  if (!ensureLink() || !GarminCiq) return 'unavailable';
   try {
     return await GarminCiq.send(message);
   } catch {

@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 // The screen used all round: which hole, the stroke count (par until the player touches it), par, and the running score.
@@ -78,11 +79,18 @@ class HoleView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         // the two-press prompts are the longest lines, and the bottom of a round screen is narrow: use the smallest font
         Layout.centered(dc, w / 2, h * 0.84, armed == NONE ? Layout.noteFont(dc) : Graphics.FONT_XTINY, note);
+        Diag.draw(dc);
     }
 }
 
 class HoleDelegate extends WatchUi.BehaviorDelegate {
     var view as HoleView;
+    /** When a touch tap and the last "select" happened (System.getTimer(), ms), so one touch cannot also count as a press of START. */
+    private var lastTapMs as Number? = null;
+    private var lastSelectMs as Number? = null;
+    /** How long after a tap a select is taken to be the same touch, and how close together two selects count as one (ms). Tests set both to 0. */
+    var tapGuardMs as Number = 600;
+    var selectDebounceMs as Number = 300;
 
     function initialize(view as HoleView) {
         BehaviorDelegate.initialize();
@@ -123,8 +131,15 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // START.
+    // START. On a touch watch the system also calls this for a tap on the screen (Garmin: select is "the Start/Enter button or a tap on
+    // a touch screen"), so a select within 600 ms of a tap we already handled is that same touch and is ignored; two selects within
+    // 300 ms (a button that reports both KEY_ENTER and KEY_START) count once.
     function onSelect() as Boolean {
+        Diag.note("select");
+        if (Clock.within(lastTapMs, tapGuardMs) || Clock.within(lastSelectMs, selectDebounceMs)) {
+            return true;
+        }
+        lastSelectMs = System.getTimer();
         view.armed = HoleView.NONE;
         var round = view.round;
         Recorder.begin(round);
@@ -200,14 +215,39 @@ class HoleDelegate extends WatchUi.BehaviorDelegate {
 
     // A tap changes a score only on a touch watch with no Up/Down buttons, and only on the - or + button (see HoleView).
     function onTap(evt as ClickEvent) as Boolean {
-        if (view.touchMode) {
+        if (evt != null) {
             var at = evt.getCoordinates();
-            tapAt(at[0], at[1]);
+            Diag.note("tap " + at[0] + "," + at[1]);
+            if (view.touchMode) {
+                tapAt(at[0], at[1]);
+            }
         }
+        lastTapMs = System.getTimer();
         return true;
     }
 
+    // Garmin's START key on some watches (the vivoactive 4) is KEY_START, not the KEY_ENTER that becomes "select", so treat it as START.
+    function onKey(evt as KeyEvent) as Boolean {
+        var key = evt.getKey();
+        Diag.note("key " + key);
+        if (key == WatchUi.KEY_START) {
+            return onSelect();
+        }
+        return BehaviorDelegate.onKey(evt);
+    }
+
+    function onKeyPressed(evt as KeyEvent) as Boolean {
+        Diag.note("down " + evt.getKey());
+        return false;
+    }
+
+    function onHold(evt as ClickEvent) as Boolean {
+        Diag.note("hold");
+        return false;
+    }
+
     function tapAt(x as Numeric, y as Numeric) as Void {
+        lastTapMs = System.getTimer();
         var step = Controls.hit(x, y, view.width, view.height);
         if (step != 0) {
             view.armed = HoleView.NONE;

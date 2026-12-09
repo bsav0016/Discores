@@ -42,12 +42,21 @@ describe('with the native module', () => {
     expect(await sendToWatch({})).toBe('sent');
   });
 
-  it('starts the link with our scheme and removes its listeners when stopped', () => {
+  it('starts the Garmin library only when the link is first used, and only once, with our scheme', () => {
     const remove = jest.fn();
     mockModule.addListener.mockImplementation(() => ({ remove }));
-    const stop = startWatchLink(jest.fn());
+    // a fresh copy of the module, since earlier tests have already started the link in this one
+    let fresh: typeof import('./garminLink') = undefined as never;
+    jest.isolateModules(() => { fresh = require('./garminLink'); });
+    expect(mockModule.start).not.toHaveBeenCalled();   // importing and checking availability start nothing
+    fresh.watchLinkAvailable();
+    expect(mockModule.start).not.toHaveBeenCalled();
+    const stop = fresh.startWatchLink(jest.fn());
+    fresh.ensureLink();
+    fresh.startWatchLink(jest.fn())();
+    expect(mockModule.start).toHaveBeenCalledTimes(1);
     expect(mockModule.start).toHaveBeenCalledWith('discores-ciq');
     stop();
-    expect(remove).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenCalledTimes(4);
   });
 });

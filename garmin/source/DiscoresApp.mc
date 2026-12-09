@@ -33,9 +33,9 @@ class DiscoresApp extends Application.AppBase {
             round.resendAll();     // the phone may have missed some while the app was closed
             RoundStore.save(round);
             var view = new HoleView(round);
-            return [view, new HoleDelegate(view)];
+            return [view, Controls.wrap(new HoleDelegate(view))];
         }
-        return [new StartView(null), new StartDelegate()];
+        return [new StartView(null), Controls.wrap(new StartDelegate())];
     }
 
     // Registered here, not in onStart: the test runner starts the app too and the simulator stalls on the registration there.
@@ -62,7 +62,7 @@ class DiscoresApp extends Application.AppBase {
         var round = Link.accept(current, incoming);
         RoundStore.save(round);
         var view = new HoleView(round);
-        WatchUi.switchToView(view, new HoleDelegate(view), WatchUi.SLIDE_LEFT);
+        WatchUi.switchToView(view, Controls.wrap(new HoleDelegate(view)), WatchUi.SLIDE_LEFT);
         if (round.track && round != current) {
             // GPS on the wrist is worth a second question: the phone already asked, this one is on the watch itself
             WatchUi.pushView(new WatchUi.Confirmation("Track throws with GPS?"), new TrackDelegate(round), WatchUi.SLIDE_UP);

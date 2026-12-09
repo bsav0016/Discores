@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
@@ -34,6 +35,7 @@ class StartView extends WatchUi.View {
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             Layout.centered(dc, w / 2, h * 0.87, Layout.noteFont(dc), line);
         }
+        Diag.draw(dc);
     }
 }
 
@@ -42,18 +44,46 @@ class StartDelegate extends WatchUi.BehaviorDelegate {
         BehaviorDelegate.initialize();
     }
 
+    // A touch on this screen must not start a round (only the START button does), so ignore a select that comes with a tap.
+    private var lastTapMs as Number? = null;
+    var tapGuardMs as Number = 600;
+
     function onSelect() as Boolean {
+        Diag.note("select");
+        if (Clock.within(lastTapMs, tapGuardMs)) {
+            return true;
+        }
         var round = new Round(SampleCourse.NAME, SampleCourse.PARS, Time.now().value());
         RoundStore.save(round);
         var view = new HoleView(round);
-        WatchUi.switchToView(view, new HoleDelegate(view), WatchUi.SLIDE_LEFT);
+        WatchUi.switchToView(view, Controls.wrap(new HoleDelegate(view)), WatchUi.SLIDE_LEFT);
         return true;
     }
 
     // BACK is left alone, so it leaves the app as on any watch.
 
     function onTap(evt as ClickEvent) as Boolean {
+        if (evt != null) {
+            var at = evt.getCoordinates();
+            Diag.note("tap " + at[0] + "," + at[1]);
+        }
+        lastTapMs = System.getTimer();
         return true;
+    }
+
+    // START is KEY_START on some watches (the vivoactive 4), KEY_ENTER on others.
+    function onKey(evt as KeyEvent) as Boolean {
+        var key = evt.getKey();
+        Diag.note("key " + key);
+        if (key == WatchUi.KEY_START) {
+            return onSelect();
+        }
+        return BehaviorDelegate.onKey(evt);
+    }
+
+    function onKeyPressed(evt as KeyEvent) as Boolean {
+        Diag.note("down " + evt.getKey());
+        return false;
     }
 
     function onSwipe(evt as SwipeEvent) as Boolean {

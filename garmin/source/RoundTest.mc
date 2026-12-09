@@ -219,7 +219,10 @@ function screen() as [HoleView, HoleDelegate] {
     Application.Storage.clearValues();
     var view = new HoleView(newRound());
     RoundStore.save(view.round);
-    return [view, new HoleDelegate(view)];
+    var delegate = new HoleDelegate(view);
+    delegate.tapGuardMs = 0;             // the tests press things back to back, which the real delays would ignore
+    delegate.selectDebounceMs = 0;
+    return [view, delegate];
 }
 
 (:test)
@@ -441,3 +444,68 @@ function withoutTrackingStartStillConfirmsPar(logger as Logger) as Boolean {
     Test.assertEqual(s[0].round.strokes[0], 3);
     return true;
 }
+
+(:test)
+function aSelectRightAfterATapIsTheSameTouchAndIsIgnored(logger as Logger) as Boolean {
+    Application.Storage.clearValues();
+    var view = new HoleView(newRound());
+    view.touchMode = true;
+    view.width = 260;
+    view.height = 260;
+    var delegate = new HoleDelegate(view);                 // the real delays
+    delegate.tapAt(view.width * Controls.BUTTON_X, view.height * Controls.BUTTON_Y);   // the - button
+    Test.assertEqual(view.round.hole, 0);
+    delegate.onSelect();                                    // the system also reports the touch as "select"
+    Test.assertEqual(view.round.hole, 0);                   // so the hole does not move on
+    Test.assertEqual(view.round.strokes[0], 2);             // and the tap's change (par 3 - 1) stands
+    return true;
+}
+
+(:test)
+function twoSelectsAtOnceCountOnce(logger as Logger) as Boolean {
+    Application.Storage.clearValues();
+    var view = new HoleView(newRound());
+    var delegate = new HoleDelegate(view);
+    delegate.tapGuardMs = 0;
+    delegate.onSelect();
+    delegate.onSelect();                                    // a button that reports both KEY_ENTER and KEY_START
+    Test.assertEqual(view.round.hole, 1);                   // moved on once, not twice
+    return true;
+}
+
+(:test)
+function theTouchDelegateMapsEachButtonAndNeverTurnsATapIntoStart(logger as Logger) as Boolean {
+    Application.Storage.clearValues();
+    var view = new HoleView(newRound());
+    var core = new HoleDelegate(view);
+    core.tapGuardMs = 0;
+    core.selectDebounceMs = 0;
+    var touch = new TouchDelegate(core);
+
+    touch.onTap(null as ClickEvent);                       // a tap is not START
+    Test.assertEqual(view.round.hole, 0);
+    Test.assertEqual(view.round.scoredCount(), 0);
+
+    Test.assert(touch.press(WatchUi.KEY_START));            // the vivoactive's START key
+    Test.assertEqual(view.round.hole, 1);
+    Test.assert(touch.press(WatchUi.KEY_ENTER));            // the usual one
+    Test.assertEqual(view.round.hole, 2);
+    Test.assert(touch.press(WatchUi.KEY_ESC));              // BACK goes to the previous hole
+    Test.assertEqual(view.round.hole, 1);
+    Test.assert(!touch.press(WatchUi.KEY_LIGHT));           // a key the screen does not use is left to the system
+    Test.assert(touch.onSwipe(null as SwipeEvent));
+    return true;
+}
+
+(:test)
+function onATouchWatchTheScreensGetTheRawInputDelegate(logger as Logger) as Boolean {
+    var view = new HoleView(newRound());
+    var delegate = Controls.wrap(new HoleDelegate(view));
+    if (Controls.needsTouch()) {
+        Test.assert(delegate instanceof TouchDelegate);
+    } else {
+        Test.assert(delegate instanceof HoleDelegate);
+    }
+    return true;
+}
+

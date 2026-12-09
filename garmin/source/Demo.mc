@@ -13,15 +13,15 @@ module Demo {
             return null;
         }
         if (name.equals("start")) {
-            return [new StartView(null), new StartDelegate()];
+            return [new StartView(null), Controls.wrap(new StartDelegate())];
         }
         if (name.equals("saved")) {
-            return [new StartView("Round saved"), new StartDelegate()];
+            return [new StartView("Round saved"), Controls.wrap(new StartDelegate())];
         }
         if (name.equals("summary") || name.equals("summary-partial")) {
             var round = seeded(name.equals("summary") ? 18 : 9, 17);
             var sv = new SummaryView(round);
-            return [sv, new SummaryDelegate(sv)];
+            return [sv, Controls.wrap(new SummaryDelegate(sv))];
         }
         var r;
         var armed = HoleView.NONE;
@@ -51,7 +51,7 @@ module Demo {
         }
         var hv = new HoleView(r);   // (a tracking round switches the GPS on, which is fine in the simulator)
         hv.armed = armed;
-        return [hv, new HoleDelegate(hv)];
+        return [hv, Controls.wrap(new HoleDelegate(hv))];
     }
 
     (:release)

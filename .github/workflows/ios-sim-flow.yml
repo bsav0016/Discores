@@ -1,0 +1,81 @@
+name: iOS simulator flow
+
+# Runs a Maestro flow (app/maestro/*.yaml) against the simulator app that the "iOS build check" workflow already built and
+# kept, so trying a different flow takes minutes instead of a 35 minute build. Run it by hand (Actions tab) and give the id of an
+# "iOS build check" run that has a "simulator-app" artifact, or push a branch named ios-flow/anything with `build-run: <id>` in
+# the commit message. Nothing here uses secrets and nothing is uploaded to Apple.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: 'Run id of an iOS build check run (it has the simulator-app artifact)'
+        required: true
+      flow:
+        description: 'Flow file under app/maestro'
+        default: start-round.yaml
+  push:
+    branches: ['ios-flow/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  flow:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: ${{ inputs.build_run }}
+      FLOW: ${{ inputs.flow || 'start-round.yaml' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the simulator app from the build run
+        run: |
+          if [ -z "$BUILD_RUN" ]; then BUILD_RUN=$(git log -1 --format=%B | sed -n 's/.*build-run: *\([0-9]*\).*/\1/p'); fi
+          echo "build run: $BUILD_RUN"
+          gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n simulator-app -D sim
+          tar -xzf sim/Discores-simulator.tar.gz -C sim
+
+      - name: Boot a simulator and install the app
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          phones=[x for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name'] and x['isAvailable']]
+          print(phones[-1]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" sim/Discores.app
+
+      - name: Install Maestro
+        run: curl -Ls "https://get.maestro.mobile.dev" | bash
+
+      - name: Run the flow
+        run: |
+          export PATH="$PATH:$HOME/.maestro/bin"
+          maestro --device "$UDID" test --debug-output maestro-out "app/maestro/$FLOW" 2>&1 | tail -n 60 || true
+          sleep 5
+          echo "--- crash reports"
+          for f in ~/Library/Logs/DiagnosticReports/Discores*; do [ -f "$f" ] && { echo "== $f"; head -c 12000 "$f"; touch crashed.flag; }; done
+          xcrun simctl spawn "$UDID" log show --last 8m --style compact > full-log.txt 2>/dev/null || true
+          echo "--- around the exception"
+          grep -n -i "Last Exception Backtrace\|NSInvalid\|uncaught\|terminating app\|reportFatal\|RCTFatal" full-log.txt | head -20 || true
+          LN=$(grep -n "Last Exception Backtrace" full-log.txt | head -1 | cut -d: -f1)
+          if [ -n "$LN" ]; then sed -n "$((LN-25)),$((LN+45))p" full-log.txt | cut -c1-400; fi
+          mkdir -p flow-output && cp -R maestro-out/.maestro/tests flow-output/maestro 2>/dev/null || true
+          cp full-log.txt flow-output/ 2>/dev/null || true
+          test ! -f crashed.flag
+
+      - name: Keep Maestro's screenshots and the crash reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flow-output
+          path: flow-output
+          if-no-files-found: ignore
+          retention-days: 7

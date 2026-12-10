@@ -212,7 +212,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-sim \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="-" \
             build 2>&1 | tee xcodebuild-sim.log | tail -n 15
 
       - name: Install and launch it, then see whether it is still running
@@ -238,6 +238,19 @@ jobs:
           ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i discores || echo "(none)"
           for f in ~/Library/Logs/DiagnosticReports/Discores*; do [ -f "$f" ] && { echo "== $f"; head -c 6000 "$f"; }; done
           test ! -f crashed.flag
+
+      - name: Keep the built simulator app, so a test can run on it without another build
+        run: tar -C "$(dirname "$APP")" -czf Discores-simulator.tar.gz Discores.app
+        env:
+          APP: ${{ github.workspace }}/app/build-sim/Build/Products/Release-iphonesimulator/Discores.app
+
+      - name: Upload the simulator app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-app
+          path: app/Discores-simulator.tar.gz
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Keep the screenshot and crash reports
         if: always()

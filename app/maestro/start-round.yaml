@@ -1,0 +1,41 @@
+# Start a round as a guest and check the round screen opens. Added after the iPhone app crashed on "Start round" (the Apple Watch
+# module was not linked). The workflow also fails if the app leaves a crash report.
+appId: com.discores.app
+---
+- launchApp
+- tapOn: "Try it without an account"
+- tapOn: "Start a round"
+- tapOn: "Search courses by name or city"
+- inputText: "Park"
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      point: "50%,32%"
+    timeout: 3000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: results
+- tapOn:
+    point: "50%,32%"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: picked
+- tapOn: "Clear search"
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: cleared
+- scrollUntilVisible:
+    element: "Start round"
+    direction: DOWN
+    timeout: 20000
+    optional: true
+- takeScreenshot: before-start
+- tapOn: "Start round"
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: after-start
+- assertVisible: "Hole 1"

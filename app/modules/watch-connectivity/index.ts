@@ -26,7 +26,11 @@ export const isSupported = (): boolean => !!native;
 export function activate(): void {
   if (!native || activated) return;
   activated = true;
-  native.activate();
+  try {
+    native.activate();
+  } catch {
+    // no watch link on this phone: the rest of the app carries on without it
+  }
 }
 
 /**
@@ -35,7 +39,12 @@ export function activate(): void {
  */
 export function send(message: Record<string, unknown>): void {
   if (!native) return;
-  native.updateContext(message);
+  try {
+    native.updateContext(message);
+  } catch {
+    // iOS throws "Device is not paired" on a phone with no Apple Watch (a Garmin player's phone), which crashed opening the second
+    // round. Having no Apple Watch is normal, so the failure is ignored.
+  }
 }
 
 /** Fires on any dictionary the watch sends (hello, score, finish). Returns a no-op unsubscribe on Android. */

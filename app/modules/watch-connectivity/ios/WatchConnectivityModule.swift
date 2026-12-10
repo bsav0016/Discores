@@ -31,8 +31,10 @@ public class WatchConnectivityModule: Module {
 
     // `context` is sent as-is; keep it JSON-plist-safe (strings, numbers, bools, arrays/dicts of those).
     Function("updateContext") { (context: [String: Any]) in
-      guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-      try WCSession.default.updateApplicationContext(context)
+      // A phone with no Apple Watch paired (a Garmin player's) has nothing to send to, and Apple's call throws there.
+      let session = WCSession.default
+      guard WCSession.isSupported(), session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+      try? session.updateApplicationContext(context)
     }
   }
 }

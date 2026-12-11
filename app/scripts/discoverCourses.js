@@ -36,15 +36,31 @@ function normalizeName(name) {
     .trim();
 }
 
+// Every batch run by hand this session found the model's own lat/lng a liability, not a help: almost every
+// coordinate it gave came with its own disclaimer ("approximate", "rough estimate", "coordinates come from a search
+// snippet I didn't open") and had to be thrown out and re-geocoded from the address or place name anyway. So the
+// model is no longer asked for coordinates at all - only `address` (a street address, or the named place when there
+// is no street address) - and geocode() below resolves a real position from that, in code, every time.
+const UNOPENED_PATTERN =
+  /under construction|still being built|not yet open|has(?:n.t| not) opened|not confirm(?:ed)? (?:it|the course) (?:is|has) open|opening (?:is )?(?:planned|only planned)|coming soon|still (?:under|in) (?:construction|development)|did not confirm it has opened|should (?:check|confirm) (?:it|whether) (?:has|is) open(?:ed)?/i;
+
+/** Whether a candidate's own name or note admits the course is not confirmed open yet - "planned," "under
+    construction," "opening is only planned for [a future date]," and so on. The discovery prompts already tell the
+    model not to propose these, but Middle Park (Mansfield, OH) proposed exactly this on 2026-12-10 anyway ("still
+    under construction... I did not confirm it has opened"), so it is enforced in code too rather than trusted. */
+function looksUnopened(candidate) {
+  const text = `${(candidate && candidate.name) || ''} ${(candidate && candidate.note) || ''}`;
+  return UNOPENED_PATTERN.test(text);
+}
+
 /** The problem with one candidate, or null when it is worth proposing. */
 function problemWith(candidate) {
   if (!candidate || typeof candidate !== 'object') return 'not an object';
   if (typeof candidate.name !== 'string' || !candidate.name.trim() || candidate.name.length > 80) return 'name must be 1 to 80 characters';
   if (typeof candidate.area !== 'string' || !candidate.area.trim() || candidate.area.length > 80) return 'area must be 1 to 80 characters';
-  for (const [field, min, max] of [['lat', -90, 90], ['lng', -180, 180]]) {
-    const v = candidate[field];
-    if (v !== null && v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max)) {
-      return `${field} must be a number from ${min} to ${max}, or null`;
+  if (candidate.address !== null && candidate.address !== undefined) {
+    if (typeof candidate.address !== 'string' || !candidate.address.trim() || candidate.address.length > 160) {
+      return 'address must be 1 to 160 characters, or null';
     }
   }
   if (!Array.isArray(candidate.sources) || candidate.sources.length < 2 || candidate.sources.length > 5 || !candidate.sources.every(isHttps)) {
@@ -54,6 +70,7 @@ function problemWith(candidate) {
   if (blocked) return `a source cannot be ${blocked} (it blocks Claude's crawler - a lead, never a source)`;
   if (new Set(candidate.sources).size !== candidate.sources.length) return 'the sources must be different pages';
   if (candidate.note !== undefined && typeof candidate.note !== 'string') return 'note must be text';
+  if (looksUnopened(candidate)) return 'not confirmed open yet (planned, under construction, or similar)';
   return null;
 }
 
@@ -159,7 +176,102 @@ async function liveCoursesInState(stateCode, { settings = publicSettings(), fetc
     .filter((r) => !looksOutsideUs(r));
 }
 
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
+const NOMINATIM_USER_AGENT = 'Discores-course-research/1.0 (contact: savidgeapps@gmail.com)';
+
+/** The leading house number in a street address ("98 Greenridge Rd" -> "98"), or null when the address does not
+    start with one (a named place like "Independence Park" never has one, and that is fine - it just means a hit is
+    only trusted by name, not by number). */
+function expectedHouseNumber(address) {
+  const m = typeof address === 'string' && address.match(/^(\d+[a-zA-Z]?)\b/);
+  return m ? m[1] : null;
+}
+
+/** Whether a Nominatim hit is trustworthy enough to place `candidate` there: either it carries the exact house
+    number that was asked for, or its own name contains the candidate's (normalized) name - a named park called
+    "Donner Park" matching a hit also called "Donner Park", for instance. Anything else - a bare street with no
+    number, a town or county center, a differently-named business or road at the same-looking address - is rejected.
+    This single rule is what caught every false positive found by hand while this pipeline was built: Waller Mill
+    Park's address resolving to a same-named road in an unrelated county, Benton City's resolving to "Smart Storage"
+    at that house number, Dubois County Park's resolving to a completely different road name than the one searched. */
+function geocodeHitIsTrustworthy(candidate, hit, expectedNumber) {
+  if (!hit) return false;
+  const name = normalizeName(candidate.name);
+  const town = normalizeName(String((candidate && candidate.area) || '').split(',')[0]);
+  const display = String(hit.display_name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  // A course literally named after its own town ("Benton City Disc Golf Course" in Benton City) normalizes down to
+  // just the town name, which would then "match" almost any address in that town - no real signal at all. Skip the
+  // name-match check in that case rather than let it rubber-stamp a wrong result.
+  const nameIsJustTheTown = !!name && !!town && name === town;
+  if (!nameIsJustTheTown && name && display.includes(name)) return true;
+  if (expectedNumber && hit.address && String(hit.address.house_number || '') === String(expectedNumber)) {
+    // A house-number match alone is not quite enough: Benton City Disc Golf Course's address resolved to "Smart
+    // Storage" at that exact number - a real, differently-named business, not a bare address point. Nominatim tags
+    // a result like that with class "shop" or "office"; a plain address point (no named business there at all)
+    // carries neither, so this only rejects the specific failure mode actually caught by hand, not ordinary matches.
+    return hit.class !== 'shop' && hit.class !== 'office';
+  }
+  return false;
+}
+
+async function nominatimSearch(query, { fetchImpl = fetch, userAgent = NOMINATIM_USER_AGENT } = {}) {
+  const url = `${NOMINATIM_URL}?${new URLSearchParams({ q: query, format: 'json', limit: '1', addressdetails: '1' })}`;
+  const res = await fetchImpl(url, { headers: { 'User-Agent': userAgent, Accept: 'application/json' } });
+  const text = await res.text();
+  try {
+    const rows = JSON.parse(text);
+    return rows[0] || null;
+  } catch {
+    return null;   // Nominatim occasionally answers with an XML error page (rate limiting, a transient fault) - treat as no hit, never a crash
+  }
+}
+
+/** Resolves a real position for one candidate: geocodes its `address` first (when it has one), then falls back to
+    its own name and area as a named-place search, trusting a hit only per geocodeHitIsTrustworthy. Returns
+    `{ lat, lng }`, both null when nothing trustworthy turns up - never a guessed or "approximate" position, per the
+    explicit rule this whole pipeline was built around: a course with no good pin gets no pin, never a misleading
+    one. Sleeps `delayMs` (default: just over Nominatim's 1 request/second limit) after every call it makes, so
+    callers must geocode candidates one at a time, in sequence, never in parallel. */
+async function geocode(candidate, { fetchImpl = fetch, userAgent = NOMINATIM_USER_AGENT, delayMs = 1100, sleepImpl } = {}) {
+  const sleep = sleepImpl || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const attempts = [];
+  if (candidate.address) attempts.push({ q: `${candidate.address}, ${candidate.area}, USA`, expectedNumber: expectedHouseNumber(candidate.address) });
+  attempts.push({ q: `${candidate.name}, ${candidate.area}, USA`, expectedNumber: null });
+  for (const { q, expectedNumber } of attempts) {
+    const hit = await nominatimSearch(q, { fetchImpl, userAgent });
+    await sleep(delayMs);
+    if (geocodeHitIsTrustworthy(candidate, hit, expectedNumber)) return { lat: Number(hit.lat), lng: Number(hit.lon) };
+  }
+  return { lat: null, lng: null };
+}
+
+const DEFAULT_ID_PREFIX = 'ai-search-v2';
+
+/** The same `overture_id` slug every batch loaded by hand this session used: the id prefix, a colon, then the
+    course's name and area lowercased with everything but letters and digits collapsed to single hyphens. */
+function slugify(name, area, idPrefix = DEFAULT_ID_PREFIX) {
+  return `${idPrefix}:${(name + ' ' + area).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+}
+
+/** The single `select public.import_overture_courses(...)` statement for a batch of geocoded candidates (each
+    needing at least `name`, `area`, `lat`, `lng`; `holes` defaults to null, same as a hand-built batch leaving an
+    unconfirmed hole count out rather than guessing one). Uses a randomized dollar-quote tag per call, the same
+    collision-avoidance every hand-written batch this session used, so two calls never clash if concatenated. */
+function buildImportStatement(items, { idPrefix = DEFAULT_ID_PREFIX } = {}) {
+  const tag = `aidiscovery${Math.random().toString(36).slice(2, 10)}`;
+  const rows = items.map((c) => ({
+    overture_id: slugify(c.name, c.area, idPrefix),
+    name: c.name,
+    area: c.area,
+    lat: c.lat ?? null,
+    lng: c.lng ?? null,
+    holes: c.holes ?? null,
+  }));
+  return `select public.import_overture_courses($${tag}$${JSON.stringify(rows)}$${tag}$::jsonb);`;
+}
+
 module.exports = {
   problemWith, looksLikeDuplicate, normalizeName, metersBetween, extractCandidates, reviewCandidates, liveCoursesInState,
-  looksOutsideUs, BLOCKED_SOURCE_HOSTS, MAX_CANDIDATES,
+  looksOutsideUs, looksUnopened, expectedHouseNumber, geocodeHitIsTrustworthy, geocode, slugify, buildImportStatement,
+  BLOCKED_SOURCE_HOSTS, MAX_CANDIDATES,
 };

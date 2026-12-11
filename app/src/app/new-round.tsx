@@ -151,10 +151,10 @@ export default function NewRound() {
             <Text style={[s.h2, { flex: 1 }]}>{picked.course_name}</Text>
             <Ionicons name="checkmark-circle" size={22} color={colors.brand} />
           </View>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 2 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 2 }}>
             <Badge label={`${picked.hole_count} holes`} />
             {!picked.verified && <Badge label="Pars not confirmed" tone="warn" />}
-            {picked.area ? <Text style={s.muted}>{picked.area}</Text> : null}
+            {picked.area ? <Text style={[s.muted, { flexShrink: 1 }]}>{picked.area}</Text> : null}
           </View>
           <Pressable onPress={() => setPicked(null)} accessibilityRole="button" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
             <Text style={{ color: colors.brand, fontWeight: '600' }}>Change course</Text>
@@ -194,10 +194,10 @@ export default function NewRound() {
                   <Text style={[s.h2, { flex: 1 }]}>{l.course_name}</Text>
                   {picked?.layout_id === l.layout_id && <Ionicons name="checkmark-circle" size={22} color={colors.brand} />}
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 2 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 2 }}>
                   <Badge label={`${l.hole_count} holes`} />
                   {!l.verified && <Badge label="Pars not confirmed" tone="warn" />}
-                  {l.area ? <Text style={s.muted}>{l.area}</Text> : null}
+                  {l.area ? <Text style={[s.muted, { flexShrink: 1 }]}>{l.area}</Text> : null}
                 </View>
               </Card>
             ))

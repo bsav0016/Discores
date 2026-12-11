@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { offerResearchedPars, type CourseResearch } from '@/domain/courseResearch';
 import { createRound, listFriends, listLayouts, upsertLayout, type FriendRow, type LayoutRow } from '@/db/local';
 import { COURSE_DATA_CREDIT } from '@/lib/attribution';
@@ -134,48 +135,74 @@ export default function NewRound() {
 
   const searching = q.length >= 2;
   const list = searching ? results : cached;
+  const insets = useSafeAreaInsets();
+  // Once a course is picked and the player isn't mid-search, collapse the picker into a compact pinned
+  // summary instead of the full list - that's what used to force a long scroll down to reach the players
+  // section and the start button below it.
+  const showPicker = !picked || searching;
 
   return (
-    <ScrollView automaticallyAdjustKeyboardInsets style={s.screen} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+    <View style={s.screen}>
+    <ScrollView automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
       <SectionTitle>Course</SectionTitle>
-      <View style={{
-        flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card, borderRadius: radius.md,
-        borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 12,
-      }}>
-        <Ionicons name="search" size={18} color={colors.muted} />
-        <TextInput value={query} onChangeText={setQuery} placeholder="Search courses by name or city"
-          placeholderTextColor={colors.muted} autoCorrect={false}
-          style={{ flex: 1, paddingVertical: 13, fontSize: 16, color: colors.ink }} />
-        {query.length > 0 && (
-          <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search" hitSlop={10}>
-            <Ionicons name="close-circle" size={18} color={colors.muted} />
-          </Pressable>
-        )}
-      </View>
-
-      {!searching && <Text style={s.muted}>{cached?.length ? 'On this device' : ''}</Text>}
-      {searchError && <Text style={s.error}>{searchError}</Text>}
-      {list === null ? null : list.length === 0 ? (
+      {picked && !searching && (
         <Card>
-          <Text style={s.body}>{searching ? 'No courses match that search.' : 'No courses on this device yet.'}</Text>
-          <Text style={s.muted}>
-            {searching ? "Can't find it? Add it so you and others can play it." : 'Search above to find your course.'}
-          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <Text style={[s.h2, { flex: 1 }]}>{picked.course_name}</Text>
+            <Ionicons name="checkmark-circle" size={22} color={colors.brand} />
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 2 }}>
+            <Badge label={`${picked.hole_count} holes`} />
+            {!picked.verified && <Badge label="Pars not confirmed" tone="warn" />}
+            {picked.area ? <Text style={[s.muted, { flexShrink: 1 }]}>{picked.area}</Text> : null}
+          </View>
+          <Pressable onPress={() => setPicked(null)} accessibilityRole="button" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+            <Text style={{ color: colors.brand, fontWeight: '600' }}>Change course</Text>
+          </Pressable>
         </Card>
-      ) : (
-        list.map((l) => (
-          <Card key={l.layout_id} selected={picked?.layout_id === l.layout_id} onPress={() => pick(l)}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <Text style={[s.h2, { flex: 1 }]}>{l.course_name}</Text>
-              {picked?.layout_id === l.layout_id && <Ionicons name="checkmark-circle" size={22} color={colors.brand} />}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 2 }}>
-              <Badge label={`${l.hole_count} holes`} />
-              {!l.verified && <Badge label="Pars not confirmed" tone="warn" />}
-              {l.area ? <Text style={s.muted}>{l.area}</Text> : null}
-            </View>
-          </Card>
-        ))
+      )}
+      {showPicker && (
+        <>
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card, borderRadius: radius.md,
+            borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 12,
+          }}>
+            <Ionicons name="search" size={18} color={colors.muted} />
+            <TextInput value={query} onChangeText={setQuery} placeholder="Search courses by name or city"
+              placeholderTextColor={colors.muted} autoCorrect={false}
+              style={{ flex: 1, paddingVertical: 13, fontSize: 16, color: colors.ink }} />
+            {query.length > 0 && (
+              <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search" hitSlop={10}>
+                <Ionicons name="close-circle" size={18} color={colors.muted} />
+              </Pressable>
+            )}
+          </View>
+
+          {!searching && <Text style={s.muted}>{cached?.length ? 'On this device' : ''}</Text>}
+          {searchError && <Text style={s.error}>{searchError}</Text>}
+          {list === null ? null : list.length === 0 ? (
+            <Card>
+              <Text style={s.body}>{searching ? 'No courses match that search.' : 'No courses on this device yet.'}</Text>
+              <Text style={s.muted}>
+                {searching ? "Can't find it? Add it so you and others can play it." : 'Search above to find your course.'}
+              </Text>
+            </Card>
+          ) : (
+            list.map((l) => (
+              <Card key={l.layout_id} selected={picked?.layout_id === l.layout_id} onPress={() => pick(l)}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <Text style={[s.h2, { flex: 1 }]}>{l.course_name}</Text>
+                  {picked?.layout_id === l.layout_id && <Ionicons name="checkmark-circle" size={22} color={colors.brand} />}
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 2 }}>
+                  <Badge label={`${l.hole_count} holes`} />
+                  {!l.verified && <Badge label="Pars not confirmed" tone="warn" />}
+                  {l.area ? <Text style={[s.muted, { flexShrink: 1 }]}>{l.area}</Text> : null}
+                </View>
+              </Card>
+            ))
+          )}
+        </>
       )}
 
       {picked && research && (
@@ -257,11 +284,19 @@ export default function NewRound() {
       <Field label="Guest name" value={guestInput} onChangeText={setGuestInput} maxLength={40}
         onSubmitEditing={addGuest} returnKeyType="done" />
       <Button title="Add guest" variant="ghost" onPress={addGuest} disabled={!guestInput.trim()} />
+    </ScrollView>
 
-      <Button title="Start round" onPress={start} disabled={!picked} style={{ marginTop: 16 }} />
+    {/* Pinned footer so "Start round" is always one tap away, never a scroll away. */}
+    <View style={{
+      padding: 16, paddingBottom: Math.max(16, insets.bottom), gap: 4,
+      backgroundColor: colors.card, borderTopWidth: 1.5, borderTopColor: colors.line,
+    }}>
+      <Button title={picked ? `Start round at ${picked.course_name}` : 'Pick a course to start'}
+        onPress={start} disabled={!picked} style={{ marginTop: 0 }} />
       <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>
         {COURSE_DATA_CREDIT}
       </Text>
-    </ScrollView>
+    </View>
+    </View>
   );
 }

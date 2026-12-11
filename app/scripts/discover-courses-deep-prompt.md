@@ -37,7 +37,7 @@ Reply with **one JSON list and nothing else**, in a fenced block:
 
 ```json
 [
-  { "name": "Example Park Disc Golf Course", "area": "Example City, {{STATE}}", "lat": 12.3456, "lng": -65.4321,
+  { "name": "Example Park Disc Golf Course", "area": "Example City, {{STATE}}", "address": "123 Main St",
     "sources": ["https://example-parks.gov/disc-golf", "https://example-news.example/new-course-opens"],
     "note": "opened 2026, per the city's own parks page and a local news story" }
 ]
@@ -45,7 +45,7 @@ Reply with **one JSON list and nothing else**, in a fenced block:
 
 Rules for the list:
 - `name` and `area` (town and state, e.g. "Example City, {{STATE}}") are required, each at most 80 characters.
-- `lat`/`lng` are your best estimate of the course's position if you can find one (the park's own coordinates, or an address you can place); use `null` for both if you truly cannot find a position at all - a human will confirm the exact spot before anything loads into the database.
+- **Never guess coordinates.** Give `address` instead: the street address if a source states one, or the specific named place (the park or venue's own name) if it doesn't - whichever a source actually says, word for word, not your own estimate of where it probably is. Something will geocode this address later from exactly what you write here, so do not round it, summarize it, or add "approximately" - either copy the real address, or leave `address` as `null` if no source gives one and the name/area alone has to do.
 - `sources` must be exactly the 2 to 5 pages that convinced you (https links you actually opened and read) - never udisc.com or dgcoursereview.com.
 - `note` is optional, at most 300 characters: say briefly why you believe it, and what each source told you.
 - If {{STATE}} truly has nothing more to find, answer `[]`. An empty answer is a fine result for a lot of counties - do not stretch to fill the list.

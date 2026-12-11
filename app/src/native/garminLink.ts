@@ -2,7 +2,7 @@
 // module is missing (Android, Expo Go, builds made before the watch link) every call does nothing and says so, so the rest of
 // the app never has to check. What messages mean is decided in src/domain/watchLink.ts; this file only carries them.
 
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import GarminCiq from '../../modules/garmin-ciq';
 import { parseWatchMessage, type WatchMessage } from '../domain/watchLink';
 
@@ -22,6 +22,31 @@ export function asGarminReturn(url: string): string {
   return /^[a-z][a-z0-9+.-]*:\/*device-select-resp/i.test(url) ? url.replace(/^[a-z][a-z0-9+.-]*:\/*/i, `${GARMIN_URL_SCHEME}://`) : url;
 }
 
+/**
+ * Whether the phone has a Garmin watch chosen. On iOS the phone only has one once Garmin Connect has returned its answer to us, so
+ * until then it has none; on Android the watch is found by itself, so it is not known either way ('unknown', treated as connected).
+ */
+export type Connection = { state: 'unknown' | 'none' | 'known'; name: string | null };
+
+let connection: Connection = { state: Platform?.OS === 'ios' ? 'none' : 'unknown', name: null };
+const watchers = new Set<(c: Connection) => void>();
+
+function setConnection(next: Connection): void {
+  if (next.state === connection.state && next.name === connection.name) return;
+  connection = next;
+  watchers.forEach((w) => w(next));
+}
+
+export const getConnection = (): Connection => connection;
+
+/** Calls `fn` whenever the connection changes. Returns a function that stops it. */
+export function onConnection(fn: (c: Connection) => void): () => void {
+  watchers.add(fn);
+  return () => {
+    watchers.delete(fn);
+  };
+}
+
 let started = false;
 
 /**
@@ -33,6 +58,13 @@ export function ensureLink(): boolean {
   if (!started) {
     started = true;
     GarminCiq.start(GARMIN_URL_SCHEME);
+    // A phone that remembers its watch (iOS builds with the saved watch) answers here; older builds have no status().
+    try {
+      const status = GarminCiq.status?.();
+      if (status) setConnection(status.known ? { state: 'known', name: status.name || null } : { state: 'none', name: null });
+    } catch {
+      // not knowing is fine: the button just asks the player to connect
+    }
   }
   return true;
 }
@@ -45,10 +77,14 @@ export function startWatchLink(onMessage: (m: WatchMessage) => void, onStatus?: 
       const parsed = parseWatchMessage(e?.message, Math.floor(Date.now() / 1000));
       if (parsed) onMessage(parsed);
     }),
-    GarminCiq.addListener('onStatus', (e) => onStatus?.(!!e?.connected)),
+    GarminCiq.addListener('onStatus', (e) => {
+      if (e?.needsGarminConnect) setConnection({ state: 'none', name: null });
+      onStatus?.(!!e?.connected);
+    }),
+    GarminCiq.addListener('onDevice', (e) => setConnection({ state: 'known', name: typeof e?.name === 'string' ? e.name : null })),
   ];
   const link = Linking.addEventListener('url', ({ url }) => {
-    GarminCiq?.handleUrl(asGarminReturn(url));
+    if (GarminCiq?.handleUrl(asGarminReturn(url))) setConnection({ state: 'known', name: connection.name });
   });
   return () => {
     subs.forEach((s) => s.remove());
@@ -66,7 +102,10 @@ export function chooseWatch(): boolean {
 export async function sendToWatch(message: Record<string, unknown>): Promise<SendResult> {
   if (!ensureLink() || !GarminCiq) return 'unavailable';
   try {
-    return await GarminCiq.send(message);
+    const result = await GarminCiq.send(message);
+    if (result === 'sent') setConnection({ state: 'known', name: connection.name });
+    else if (result === 'no-watch') setConnection({ state: 'none', name: null });
+    return result;
   } catch {
     return 'failed';
   }

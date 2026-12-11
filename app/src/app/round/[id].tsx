@@ -299,7 +299,17 @@ export default function RoundScreen() {
       )}
 
       {garmin.available && !finished && !round.live && !round.shared && mySeat && (
-        <Button title={garmin.onWatch ? 'On your watch' : 'Start on watch'} variant="soft" onPress={() => void garmin.startOnWatch()} style={{ marginTop: 12 }} />
+        garmin.connected ? (
+          <>
+            <Button title={garmin.onWatch ? 'On your watch' : 'Start on watch'} variant="soft" onPress={() => void garmin.startOnWatch()} style={{ marginTop: 12 }} />
+            {garmin.watchName ? <Text style={s.muted}>Connected to {garmin.watchName}</Text> : null}
+          </>
+        ) : (
+          <>
+            <Button title="Connect to my watch" variant="soft" onPress={garmin.connect} style={{ marginTop: 12 }} />
+            <Text style={s.muted}>Opens Garmin Connect. If it comes straight back, your watch is connected.</Text>
+          </>
+        )
       )}
 
       {!finished && !round.live && (

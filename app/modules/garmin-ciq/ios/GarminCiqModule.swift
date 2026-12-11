@@ -9,6 +9,10 @@ import ConnectIQ
 
 private let watchAppId = UUID(uuidString: "9460a43b-fa5b-4afa-8251-39dbcaffa5e8")!   // garmin/manifest.xml, application id
 
+// The watch the player chose in Garmin Connect, kept so the phone still has it after the app is closed and reopened. Just the watch's
+// id, model and name: no round data, and it never leaves the phone.
+private let savedWatchKey = "discores.garmin.watch"
+
 public class GarminCiqModule: Module {
   private var scheme = ""
   private var device: IQDevice?
@@ -26,6 +30,14 @@ public class GarminCiqModule: Module {
     Function("start") { (urlScheme: String) in
       self.scheme = urlScheme
       ConnectIQ.sharedInstance().initialize(withUrlScheme: urlScheme, uiOverrideDelegate: self.listener)
+      self.restoreSavedWatch()
+    }
+
+    // Which watch the phone has (known), its name, and whether it is connected right now. JavaScript asks right after start().
+    Function("status") { () -> [String: Any] in
+      guard let device = self.device else { return ["known": false, "name": "", "connected": false] }
+      let connected = ConnectIQ.sharedInstance().getDeviceStatus(device) == .connected
+      return ["known": true, "name": device.friendlyName ?? "", "connected": connected]
     }
 
     // Opens Garmin Connect so the player can choose their watch (needed once).
@@ -50,8 +62,21 @@ public class GarminCiqModule: Module {
     }
   }
 
-  private func use(_ chosen: IQDevice) {
+  private func restoreSavedWatch() {
+    guard device == nil,
+          let saved = UserDefaults.standard.dictionary(forKey: savedWatchKey),
+          let idText = saved["id"] as? String, let id = UUID(uuidString: idText),
+          let model = saved["model"] as? String, let name = saved["name"] as? String else { return }
+    use(IQDevice(id: id, modelName: model, friendlyName: name), remember: false)
+  }
+
+  private func use(_ chosen: IQDevice, remember: Bool = true) {
     device = chosen
+    if remember {
+      UserDefaults.standard.set(
+        ["id": chosen.uuid.uuidString, "model": chosen.modelName ?? "", "name": chosen.friendlyName ?? ""],
+        forKey: savedWatchKey)
+    }
     let ciq = ConnectIQ.sharedInstance()
     ciq?.register(forDeviceEvents: chosen, delegate: listener)
     app = IQApp(uuid: watchAppId, store: nil, device: chosen)

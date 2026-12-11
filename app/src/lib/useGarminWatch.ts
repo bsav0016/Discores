@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { setTrackShots } from '@/db/local';
 import { applyWatchMessages, startMessageFor } from '@/sync/watchLink';
-import { chooseWatch, sendToWatch, startWatchLink, watchLinkAvailable } from '@/native/garminLink';
+import { chooseWatch, getConnection, onConnection, sendToWatch, startWatchLink, watchLinkAvailable, type Connection } from '@/native/garminLink';
 
 // Set once the player has used a Garmin watch with Discores; until then Garmin's library is not started at all.
 const USED_KEY = 'discores.garminUsed';
@@ -18,9 +18,15 @@ type WatchRound = { track_shots?: boolean; id: string; course_name: string; pars
 export function useGarminWatch(ownerId: string | null, round: WatchRound | null, onChanged: () => void) {
   const [onWatch, setOnWatch] = useState(false);
   const [used, setUsed] = useState(false);
+  const [connection, setConnection] = useState<Connection>(getConnection());
   const latest = useRef({ ownerId, round, onChanged, onWatch });
   latest.current = { ownerId, round, onChanged, onWatch };
   const roundId = round?.id;
+
+  useEffect(() => {
+    setConnection(getConnection());
+    return onConnection(setConnection);
+  }, []);
 
   useEffect(() => {
     SecureStore.getItemAsync(USED_KEY).then((v) => setUsed(v === '1')).catch(() => {});
@@ -63,8 +69,19 @@ export function useGarminWatch(ownerId: string | null, round: WatchRound | null,
     });
   }, [round]);
 
+  /** Opens Garmin Connect so the phone can be given the watch. If it already knows this phone's watch it comes straight back. */
+  const connect = useCallback(() => {
+    setUsed(true);
+    SecureStore.setItemAsync(USED_KEY, '1').catch(() => {});
+    chooseWatch();
+  }, []);
+
   const startOnWatch = useCallback(async () => {
     if (!round || !startMessageFor(round)) return;
+    if (getConnection().state === 'none') {
+      connect();
+      return;
+    }
     setUsed(true);
     SecureStore.setItemAsync(USED_KEY, '1').catch(() => {});
     const track = await askToTrack();
@@ -77,11 +94,19 @@ export function useGarminWatch(ownerId: string | null, round: WatchRound | null,
       setOnWatch(true);
     } else if (result === 'no-watch') {
       chooseWatch();
-      Alert.alert('Choose your watch', 'Garmin Connect opens so you can pick your watch. Come back to Discores afterwards and tap Start on watch again.');
+      Alert.alert('Connect your watch', 'Garmin Connect opens. If it asks which watch to use, pick yours. Then come back to Discores and tap Start on watch.');
     } else {
       Alert.alert('Could not reach your watch', 'Check that it is nearby, that Bluetooth is on, and that the Discores watch app is installed and open.');
     }
-  }, [round, askToTrack, onChanged]);
+  }, [round, askToTrack, onChanged, connect]);
 
-  return { available: watchLinkAvailable(), onWatch, startOnWatch };
+  return {
+    available: watchLinkAvailable(),
+    /** False only when this phone has no watch chosen yet (iOS before Garmin Connect has answered). */
+    connected: connection.state !== 'none',
+    watchName: connection.name,
+    onWatch,
+    startOnWatch,
+    connect,
+  };
 }

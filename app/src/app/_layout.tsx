@@ -90,6 +90,7 @@ function Routes() {
         headerShadowVisible: false,
         headerTitleStyle: { color: colors.ink, fontWeight: '800' },
         contentStyle: { backgroundColor: colors.bg },
+        headerBackButtonDisplayMode: 'minimal',
       }}>
       <Stack.Protected guard={signedIn || guest}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

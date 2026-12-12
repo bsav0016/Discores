@@ -16,14 +16,22 @@ import expo.modules.kotlin.modules.ModuleDefinition
 // decision about what a message means is made in app/src/domain/watchLink.ts, where it is tested. UNVERIFIED on a device: written
 // from Garmin's Android SDK documentation without a build, so the first Android build is the first test.
 
-private const val WATCH_APP_ID = "9460a43bfa5b4afa825139dbcaffa5e8"   // garmin/manifest.xml, application id
+// The watch apps this phone talks to: the public Connect IQ Store app first, then the beta. Garmin's Store will not move a beta app
+// to public; the public upload needs its own application id. So one phone build knows both. Same ids, same order as the iOS module.
+private val WATCH_APP_IDS = listOf(
+  "b47d7d58b84348b993c5654a86a04438", // Connect IQ Store, public
+  "9460a43bfa5b4afa825139dbcaffa5e8", // Connect IQ Store, beta (0.1.x)
+)
 private const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
 
 class GarminCiqModule : Module() {
   private var ciq: ConnectIQ? = null
   private var ready = false
   private var device: IQDevice? = null
-  private var app: IQApp? = null
+  // One IQApp per watch app id. `active` is the one that last sent a message (the one on the wrist); until one has, a send tries
+  // each in turn, public first, and stops at the first that Garmin accepts.
+  private val apps = WATCH_APP_IDS.map { IQApp(it) }
+  private var active: IQApp? = null
   private val handler = Handler(Looper.getMainLooper())
 
   override fun definition() = ModuleDefinition {
@@ -102,15 +110,18 @@ class GarminCiqModule : Module() {
       val chosen = sdk.connectedDevices?.firstOrNull() ?: sdk.knownDevices?.firstOrNull() ?: return
       if (device?.deviceIdentifier == chosen.deviceIdentifier) return
       device = chosen
-      val watchApp = IQApp(WATCH_APP_ID)
-      app = watchApp
+      active = null
       sdk.registerForDeviceEvents(chosen) { _, status ->
         sendEvent("onStatus", mapOf("connected" to (status == IQDevice.IQDeviceStatus.CONNECTED)))
       }
-      sdk.registerForAppEvents(chosen, watchApp) { _, _, messages, _ ->
-        for (m in messages ?: emptyList()) {
-          val map = (m as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value }
-          if (map != null) sendEvent("onMessage", mapOf("message" to map))
+      for (watchApp in apps) {
+        sdk.registerForAppEvents(chosen, watchApp) { _, _, messages, _ ->
+          // This app spoke, so it is the one on the wrist: replies go to it from now on.
+          active = watchApp
+          for (m in messages ?: emptyList()) {
+            val map = (m as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value }
+            if (map != null) sendEvent("onMessage", mapOf("message" to map))
+          }
         }
       }
       sendEvent("onDevice", mapOf("name" to (chosen.friendlyName ?: "Garmin watch")))
@@ -127,17 +138,26 @@ class GarminCiqModule : Module() {
     }
     if (device == null) pickDevice()
     val target = device
-    val watchApp = app
-    if (target == null || watchApp == null) {
+    if (target == null) {
       promise.resolve("no-watch")
       return
     }
+    sendTo(sdk, target, active?.let { listOf(it) } ?: apps, whole(message), promise)
+  }
+
+  /** Sends to the first app in `targets` that Garmin accepts the message for. Only the installed watch app should accept it. */
+  private fun sendTo(sdk: ConnectIQ, target: IQDevice, targets: List<IQApp>, body: Any?, promise: Promise) {
+    val watchApp = targets.firstOrNull()
+    if (watchApp == null) {
+      promise.resolve("failed")
+      return
+    }
     try {
-      sdk.sendMessage(target, watchApp, whole(message)) { _, _, status ->
-        promise.resolve(if (status == ConnectIQ.IQMessageStatus.SUCCESS) "sent" else "failed")
+      sdk.sendMessage(target, watchApp, body) { _, _, status ->
+        if (status == ConnectIQ.IQMessageStatus.SUCCESS) promise.resolve("sent") else sendTo(sdk, target, targets.drop(1), body, promise)
       }
     } catch (_: Exception) {
-      promise.resolve("failed")
+      sendTo(sdk, target, targets.drop(1), body, promise)
     }
   }
 

@@ -1,12 +1,12 @@
 // The phone's Garmin modules list the watch app ids by hand (Swift and Kotlin cannot share a file), and the watch app's manifest
 // carries one of them. A typo would leave the phone talking to a watch app that does not exist, which only a real watch would show,
-// so this checks the three files agree.
-import { readFileSync } from 'fs';
-import { join } from 'path';
+// so this checks the three files agree. (Plain JavaScript like the other scripts tests: the app's TypeScript has no Node types.)
+const { readFileSync } = require('fs');
+const { join } = require('path');
 
-const root = join(__dirname, '..', '..', '..');
-const read = (path: string) => readFileSync(join(root, path), 'utf8');
-const hex = (id: string) => id.replace(/-/g, '').toLowerCase();
+const root = join(__dirname, '..', '..');
+const read = (path) => readFileSync(join(root, path), 'utf8');
+const hex = (id) => id.replace(/-/g, '').toLowerCase();
 
 const PUBLIC = 'b47d7d58b84348b993c5654a86a04438';
 const BETA = '9460a43bfa5b4afa825139dbcaffa5e8';

@@ -10,7 +10,7 @@ import ConnectIQ
 // The watch apps this phone talks to: the public Connect IQ Store app first, then the beta. Garmin's Store will not move a beta
 // app to public; the public upload needs its own application id. So one phone build knows both, and a store release of the phone
 // is not needed when the watch app goes public. garmin/manifest.xml carries one of these ids (the beta's until the public upload).
-// Keep in step with WATCH_APP_IDS in the Android module and garmin/STORE.md; app/src/native/garminIds.test.ts checks all three.
+// Keep in step with WATCH_APP_IDS in the Android module and garmin/STORE.md; app/scripts/garminIds.test.js checks all three.
 private let publicWatchAppId = UUID(uuidString: "b47d7d58-b843-48b9-93c5-654a86a04438")!   // Connect IQ Store, public
 private let betaWatchAppId = UUID(uuidString: "9460a43b-fa5b-4afa-8251-39dbcaffa5e8")!     // Connect IQ Store, beta (0.1.x)
 private let watchAppIds = [publicWatchAppId, betaWatchAppId]

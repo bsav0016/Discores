@@ -1,0 +1,212 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as Crypto from 'expo-crypto';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { offerResearchedPars, type CourseResearch } from '@/domain/courseResearch';
+import { createRound, listFriends, listLayouts, upsertLayout, type FriendRow, type LayoutRow } from '@/db/local';
+import { COURSE_DATA_CREDIT } from '@/lib/attribution';
+import { useAuth } from '@/lib/auth';
+import { Badge, Button, Card, Chip, colors, Field, s, SectionTitle } from '@/lib/ui';
+import { syncNow } from '@/sync';
+import { fetchCourseResearch } from '@/sync/courses';
+import { refreshFriends } from '@/sync/social';
+
+/** Screen 2 of starting a round: the course chosen on new-round is pinned at the top (read-only here; "Change
+    course" goes back to pick a different one), and this is where players, guests and the actual start button live. */
+export default function NewRoundPlayers() {
+  const { layoutId } = useLocalSearchParams<{ layoutId: string }>();
+  const { session, ownerId, guest, sync, syncTick } = useAuth();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [picked, setPicked] = useState<LayoutRow | null>(null);
+  const [research, setResearch] = useState<CourseResearch | null>(null);
+  const [guests, setGuests] = useState<string[]>([]);
+  const [guestInput, setGuestInput] = useState('');
+  const [friends, setFriends] = useState<FriendRow[]>([]);
+  const [pickedFriends, setPickedFriends] = useState<string[]>([]); // friend user ids
+
+  useFocusEffect(
+    useCallback(() => {
+      void listLayouts().then((all) => {
+        const found = all.find((l) => l.layout_id === layoutId);
+        if (found) setPicked(found);
+      });
+    }, [layoutId]),
+  );
+
+  useEffect(() => {
+    if (guest) return; // friends need an account
+    const loadFriends = () => listFriends().then((all) => setFriends(all.filter((f) => f.kind === 'friend')));
+    void loadFriends();
+    // Someone may have accepted since the last sync; offline this just keeps the cached list.
+    refreshFriends().then((ok) => {
+      if (ok) void loadFriends();
+    });
+  }, [guest, syncTick]);
+
+  const MAX_PLAYERS = 8; // you + friends + guests
+  const seatsLeft = MAX_PLAYERS - 1 - guests.length - pickedFriends.length;
+
+  // What the research found for the picked course (website, map, listed pars); nothing when offline.
+  const pickedCourseId = picked?.course_id;
+  useEffect(() => {
+    setResearch(null);
+    if (!pickedCourseId) return;
+    let stale = false;
+    void fetchCourseResearch(pickedCourseId).then((r) => {
+      if (!stale) setResearch(r);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [pickedCourseId]);
+
+  const listedPars = picked ? offerResearchedPars(research, picked.verified) : null;
+  const usingListedPars = !!picked && !!listedPars && picked.pars.length === listedPars.length && picked.pars.every((p, i) => p === listedPars[i]);
+
+  function useListedPars() {
+    if (!picked || !listedPars) return;
+    const next = { ...picked, pars: listedPars, hole_count: listedPars.length };
+    setPicked(next);
+    void upsertLayout(next);
+  }
+
+  function addGuest() {
+    const name = guestInput.trim();
+    if (name && seatsLeft > 0) setGuests([...guests, name]);
+    setGuestInput('');
+  }
+
+  async function start() {
+    if (!picked) return;
+    const id = Crypto.randomUUID();
+    await createRound({
+      id,
+      ownerId,
+      layout: picked,
+      startedAt: new Date().toISOString(),
+      players: [
+        {
+          id: Crypto.randomUUID(), userId: ownerId, guestName: null,
+          name: (session?.user.user_metadata?.display_name as string | undefined) ?? 'You',
+        },
+        ...friends
+          .filter((f) => pickedFriends.includes(f.user_id))
+          .map((f) => ({ id: Crypto.randomUUID(), userId: f.user_id, guestName: null, name: f.display_name })),
+        ...guests.map((g) => ({ id: Crypto.randomUUID(), userId: null, guestName: g })),
+      ],
+    });
+    if (session) syncNow(session.user.id).then(() => sync()).catch(() => {}); // best effort; stays dirty if offline
+    router.replace({ pathname: '/round/[id]', params: { id } });
+  }
+
+  if (!picked) return <View style={s.screen} />;
+
+  return (
+    <View style={s.screen}>
+      <ScrollView automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+        <SectionTitle>Course</SectionTitle>
+        <Card>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <Text style={[s.h2, { flex: 1 }]}>{picked.course_name}</Text>
+            <Ionicons name="checkmark-circle" size={22} color={colors.brand} />
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 2 }}>
+            <Badge label={`${picked.hole_count} holes`} />
+            {!picked.verified && <Badge label="Pars not confirmed" tone="warn" />}
+            {picked.area ? <Text style={[s.muted, { flexShrink: 1 }]}>{picked.area}</Text> : null}
+          </View>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+            <Text style={{ color: colors.brand, fontWeight: '600' }}>Change course</Text>
+          </Pressable>
+        </Card>
+
+        {research && (
+          <Card>
+            <Text style={s.h2}>About {picked.course_name}</Text>
+            <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap' }}>
+              {research.website && (
+                <Pressable onPress={() => void Linking.openURL(research.website!)} accessibilityRole="link" hitSlop={8}>
+                  <Text style={{ color: colors.brand, textDecorationLine: 'underline' }}>Website</Text>
+                </Pressable>
+              )}
+              {research.map && (
+                <Pressable onPress={() => void Linking.openURL(research.map!)} accessibilityRole="link" hitSlop={8}>
+                  <Text style={{ color: colors.brand, textDecorationLine: 'underline' }}>Course map</Text>
+                </Pressable>
+              )}
+            </View>
+            {listedPars && (
+              <>
+                <Text style={s.muted}>
+                  Pars as listed by {research.parsSources.join(', ') || 'a web page'}: {listedPars.join(' ')}. Not confirmed by players.
+                </Text>
+                {usingListedPars ? (
+                  <Text style={s.muted}>These pars will be used for this round.</Text>
+                ) : (
+                  <Button title="Use these pars" variant="soft" onPress={useListedPars} />
+                )}
+              </>
+            )}
+          </Card>
+        )}
+
+        <Pressable onPress={() => router.push({ pathname: '/course/[id]', params: { id: picked.course_id } })}
+          accessibilityRole="link" style={{ alignSelf: 'center', padding: 8 }}>
+          <Text style={{ color: colors.brand, textDecorationLine: 'underline' }}>Course details</Text>
+        </Pressable>
+        {!guest && (
+          <Pressable onPress={() => router.push({ pathname: '/report-course', params: { id: picked.course_id, name: picked.course_name } })}
+            style={{ alignSelf: 'center', padding: 8 }}>
+            <Text style={{ color: colors.muted, textDecorationLine: 'underline' }}>Something wrong with {picked.course_name}?</Text>
+          </Pressable>
+        )}
+
+        <SectionTitle>Players</SectionTitle>
+        <Text style={s.muted}>You're added automatically.</Text>
+        {friends.length > 0 && (
+          <>
+            <Text style={s.label}>Friends</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {friends.map((f) => {
+                const on = pickedFriends.includes(f.user_id);
+                return (
+                  <Chip key={f.user_id} label={f.display_name} selected={on}
+                    onPress={() =>
+                      setPickedFriends(on ? pickedFriends.filter((x) => x !== f.user_id) : seatsLeft > 0 ? [...pickedFriends, f.user_id] : pickedFriends)} />
+                );
+              })}
+            </View>
+            <Text style={s.muted}>When the round is finished, friends are asked to confirm their scores before it is added to their history.</Text>
+          </>
+        )}
+        <Text style={s.label}>Guests (people without the app)</Text>
+        {guests.map((g, i) => (
+          <Card key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12 }}>
+            <Text style={s.body}>{g}</Text>
+            <Pressable onPress={() => setGuests(guests.filter((_, j) => j !== i))} accessibilityRole="button"
+              accessibilityLabel={`Remove ${g}`} hitSlop={10}>
+              <Text style={{ color: colors.danger, fontWeight: '600' }}>Remove</Text>
+            </Pressable>
+          </Card>
+        ))}
+        <Field label="Guest name" value={guestInput} onChangeText={setGuestInput} maxLength={40}
+          onSubmitEditing={addGuest} returnKeyType="done" />
+        <Button title="Add guest" variant="ghost" onPress={addGuest} disabled={!guestInput.trim()} />
+      </ScrollView>
+
+      {/* Pinned footer so "Start round" is always one tap away, never a scroll away. */}
+      <View style={{
+        padding: 16, paddingBottom: Math.max(16, insets.bottom), gap: 4,
+        backgroundColor: colors.card, borderTopWidth: 1.5, borderTopColor: colors.line,
+      }}>
+        <Button title={`Start round at ${picked.course_name}`} onPress={start} style={{ marginTop: 0 }} />
+        <Text style={[s.muted, { textAlign: 'center', fontSize: 12 }]}>
+          {COURSE_DATA_CREDIT}
+        </Text>
+      </View>
+    </View>
+  );
+}

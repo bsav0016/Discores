@@ -137,6 +137,13 @@ Friends tab with the QR code, and "Confirm scores".
   little too tall; crop or use a 9:16 device), 2 to 8 images. A 1024 x 500 feature graphic is also required.
 - Add the Google "app icon" (512 x 512) from `app/assets/icon.png`, resized.
 
+**Needs retaking for 1.2.0:** `docs/store/screenshots/iphone/02-04-course-search.png` shows the old single-screen
+new-round flow (course picked inline, no second screen). As of #184/#187, starting a round is two screens - course
+search, then players and the pinned course with "Start round" - so this shot no longer matches the app. Retake it
+(course search, no course picked yet) and consider adding a 7th screenshot of the second screen (pinned course,
+players, Start round button) to show the new flow off. The other five existing shots (scoring, confirm banner,
+confirm scores, stats, friends QR) are unaffected by anything in 1.2.0 and do not need retaking.
+
 ## Before you submit
 
 - [ ] Replace every placeholder here and in docs/legal, then re-run the two build scripts.
@@ -145,9 +152,20 @@ Friends tab with the QR code, and "Confirm scores".
 - [ ] Production builds: `eas build --platform ios --profile production` and `--platform android --profile production`
       (Android produces the .aab file Google Play wants).
 
-## Next release notes (draft, for both stores)
+## 1.2.0 release notes (draft, for both stores)
 
 - Play with your group: a friend's page now shows your record against them, the average gap, your best round and your last rounds together. Stats has a new "Your group" section, and each course shows your group's best rounds. It uses rounds already on your phone; nothing new is shared.
+- Track my throws: tap at the start of each throw during a round to see how far it went. Optional, off by default, and only used while you are the one scoring your own seat.
+- Add a course with its first hole on the map: search, tap, use your location, or drag the pin - and choose whether the exact spot is shown on the public course map, or just the general area.
+- A page for every course: pars, website, a course map link, and a world map to browse and search courses.
+- Confirm pars one hole at a time as you play, instead of all at once.
+- Starting a round is quicker: pick your course, then add players and start - no more scrolling to find the Start button.
+- More courses added worldwide, including many outside the United States.
+
+[DRAFT ONLY - confirm before publishing] Early Garmin Connect IQ and Apple Watch support: score a round from your
+watch, synced with your phone. Hold this bullet until the Garmin watch app is actually published on the Connect IQ
+Store (it needs your own Garmin developer account) - don't advertise a watch app nobody can install yet. The Apple
+Watch companion ships inside the phone app automatically, so that half is safe to mention once it's confirmed working.
 
 ## 1.1.0 release notes (draft, for both stores)
 

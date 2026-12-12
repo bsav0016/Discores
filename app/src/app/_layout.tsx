@@ -95,6 +95,7 @@ function Routes() {
       <Stack.Protected guard={signedIn || guest}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="new-round" options={{ title: 'New round', presentation: 'modal' }} />
+        <Stack.Screen name="new-round-players" options={{ title: 'New round' }} />
         <Stack.Screen name="add-course" options={{ title: 'Add a course' }} />
         <Stack.Screen name="report-course" options={{ title: 'Report a problem' }} />
         <Stack.Screen name="course/[id]" options={{ title: 'Course' }} />

@@ -7,18 +7,32 @@ import ConnectIQ
 // receives them and passes them on. The first iPhone build of this file failed on exactly that, and nothing else has been
 // compiled yet beyond what that build reached.
 
-private let watchAppId = UUID(uuidString: "9460a43b-fa5b-4afa-8251-39dbcaffa5e8")!   // garmin/manifest.xml, application id
+// The watch apps this phone talks to: the public Connect IQ Store app first, then the beta. Garmin's Store will not move a beta
+// app to public; the public upload needs its own application id. So one phone build knows both, and a store release of the phone
+// is not needed when the watch app goes public. garmin/manifest.xml carries one of these ids (the beta's until the public upload).
+// Keep in step with WATCH_APP_IDS in the Android module and garmin/STORE.md; app/src/native/garminIds.test.ts checks all three.
+private let publicWatchAppId = UUID(uuidString: "b47d7d58-b843-48b9-93c5-654a86a04438")!   // Connect IQ Store, public
+private let betaWatchAppId = UUID(uuidString: "9460a43b-fa5b-4afa-8251-39dbcaffa5e8")!     // Connect IQ Store, beta (0.1.x)
+private let watchAppIds = [publicWatchAppId, betaWatchAppId]
 
 // The watch the player chose in Garmin Connect, kept so the phone still has it after the app is closed and reopened. Just the watch's
 // id, model and name: no round data, and it never leaves the phone.
 private let savedWatchKey = "discores.garmin.watch"
+// Which of the two watch apps last spoke to the phone, so replies go to that one only.
+private let savedWatchAppKey = "discores.garmin.watchApp"
 
 public class GarminCiqModule: Module {
   private var scheme = ""
   private var device: IQDevice?
-  private var app: IQApp?
+  // One IQApp per watch app id, for the chosen watch. `active` is the one that last sent a message; until one has, a send tries
+  // each in turn (public first) and stops at the first that Garmin accepts.
+  private var apps: [IQApp] = []
+  private var active: IQApp?
   private lazy var listener = GarminListener(
-    onMessage: { [weak self] message in self?.sendEvent("onMessage", ["message": message]) },
+    onMessage: { [weak self] message, from in
+      self?.heard(from)
+      self?.sendEvent("onMessage", ["message": message])
+    },
     onStatus: { [weak self] status in self?.sendEvent("onStatus", status) }
   )
 
@@ -55,10 +69,27 @@ public class GarminCiqModule: Module {
     }
 
     AsyncFunction("send") { (message: [String: Any], promise: Promise) in
-      guard let app = self.app else { promise.resolve("no-watch"); return }
-      ConnectIQ.sharedInstance().sendMessage(whole(message) as? [String: Any] ?? message, to: app, progress: nil) { result in
-        promise.resolve(result == .success ? "sent" : "failed")
-      }
+      guard !self.apps.isEmpty else { promise.resolve("no-watch"); return }
+      let body = whole(message) as? [String: Any] ?? message
+      let targets = self.active.map { [$0] } ?? self.apps
+      self.send(body, to: targets, promise: promise)
+    }
+  }
+
+  /// Sends to the first app in `targets` that Garmin accepts the message for. Only the watch app that is installed should accept it.
+  private func send(_ body: [String: Any], to targets: [IQApp], promise: Promise) {
+    guard let app = targets.first else { promise.resolve("failed"); return }
+    ConnectIQ.sharedInstance().sendMessage(body, to: app, progress: nil) { result in
+      if result == .success { promise.resolve("sent") } else { self.send(body, to: Array(targets.dropFirst()), promise: promise) }
+    }
+  }
+
+  /// A message came from `app`: that is the watch app on the wrist, so replies go to it from now on.
+  private func heard(_ app: IQApp?) {
+    guard let app = app, let match = apps.first(where: { $0.uuid == app.uuid }) else { return }
+    if active?.uuid != match.uuid {
+      active = match
+      UserDefaults.standard.set(match.uuid.uuidString, forKey: savedWatchAppKey)
     }
   }
 
@@ -79,18 +110,20 @@ public class GarminCiqModule: Module {
     }
     let ciq = ConnectIQ.sharedInstance()
     ciq?.register(forDeviceEvents: chosen, delegate: listener)
-    app = IQApp(uuid: watchAppId, store: nil, device: chosen)
-    if let app = app { ciq?.register(forAppMessages: app, delegate: listener) }
+    apps = watchAppIds.compactMap { IQApp(uuid: $0, store: nil, device: chosen) }
+    apps.forEach { ciq?.register(forAppMessages: $0, delegate: listener) }
+    let lastHeard = UserDefaults.standard.string(forKey: savedWatchAppKey).flatMap { UUID(uuidString: $0) }
+    active = apps.first(where: { $0.uuid == lastHeard })
     sendEvent("onDevice", ["name": chosen.friendlyName ?? "Garmin watch"])
   }
 }
 
 /// Receives Garmin's callbacks (they need an NSObject) and hands them to the module.
 final class GarminListener: NSObject, IQDeviceEventDelegate, IQAppMessageDelegate, IQUIOverrideDelegate {
-  private let onMessage: ([String: Any]) -> Void
+  private let onMessage: ([String: Any], IQApp?) -> Void
   private let onStatus: ([String: Any]) -> Void
 
-  init(onMessage: @escaping ([String: Any]) -> Void, onStatus: @escaping ([String: Any]) -> Void) {
+  init(onMessage: @escaping ([String: Any], IQApp?) -> Void, onStatus: @escaping ([String: Any]) -> Void) {
     self.onMessage = onMessage
     self.onStatus = onStatus
   }
@@ -100,7 +133,7 @@ final class GarminListener: NSObject, IQDeviceEventDelegate, IQAppMessageDelegat
   }
 
   func receivedMessage(_ message: Any!, from app: IQApp!) {
-    if let dict = message as? [String: Any] { onMessage(dict) }
+    if let dict = message as? [String: Any] { onMessage(dict, app) }
   }
 
   func needsToInstallConnectMobile() {

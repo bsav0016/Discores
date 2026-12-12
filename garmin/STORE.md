@@ -72,3 +72,18 @@ Pictures go to `bin\screens`. Crop to the round screen before uploading if the p
 3. Build the Store file: `.\build.ps1 -Export` makes `bin\release\Discores.iq`, one package for every device in the manifest.
    Upload that file in the developer portal.
 4. Check on a real watch first (README.md says how to put the app on one).
+
+## Going public (after the beta)
+
+Garmin's Store will not turn the beta into a public app: the public upload needs its own application id. The phone app already
+knows both ids (`watchAppIds` in `app/modules/garmin-ciq/ios/GarminCiqModule.swift`, `WATCH_APP_IDS` in the Android module), so
+no new phone release is needed for this.
+
+- **Beta (now):** `9460a43bfa5b4afa825139dbcaffa5e8`
+- **Public:** `b47d7d58b84348b993c5654a86a04438`
+
+For the public upload, put the public id in the `id` of `<iq:application>` in `manifest.xml`, build with `.\build.ps1 -Export`,
+and upload `bin\release\Discores.iq` as a new, non-beta app. To keep testing the beta afterwards, build it with the beta id.
+
+The phone replies to whichever of the two last sent it a message (the watch sends one when its app opens). Until it has heard from
+either, it tries the public app first, then the beta. With both on one watch, open the one you mean to use before starting a round.

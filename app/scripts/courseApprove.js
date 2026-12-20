@@ -7,7 +7,7 @@
 function approvePage(config, shell) {
   const settings = JSON.stringify({ url: String(config.supabaseUrl || '').replace(/\/$/, ''), key: config.supabaseKey || '' }).replace(/</g, '\\u003c');
   const title = 'Approve a comment | Discores';
-  const body = `<h1>Approve a comment</h1>
+  const body = `<h1 id="ttl">Approve a comment</h1>
 <div id="box"><p>Loading...</p></div>
 <script>
 (function () {
@@ -23,17 +23,21 @@ function approvePage(config, shell) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) { say('<p>This link is not complete. Open it again from the email.</p>'); return; }
   call('ig_comment_preview', { p_token: token }).then(function (c) {
     if (!c) { say('<p>This comment was not found.</p>'); return; }
-    var post = /^https:\\/\\/www\\.instagram\\.com\\//.test(c.url) ? '<p><a href="' + esc(c.url) + '" rel="nofollow noopener">Open the post</a> by @' + esc(c.handle) + '</p>' : '';
+    // A follow (a row whose text is "Follow @name") is approved the same way as a comment; only the words change.
+    var follow = /^Follow @/.test(c.body), verb = follow ? 'followed' : 'posted';
+    if (follow) document.getElementById('ttl').textContent = 'Approve a follow';
+    var done = 'Approved. It will be ' + verb + ' from your PC within a few minutes.';
+    var post = /^https:\\/\\/www\\.instagram\\.com\\//.test(c.url) ? '<p><a href="' + esc(c.url) + '" rel="nofollow noopener">' + (follow ? 'Open the profile' : 'Open the post') + '</a>' + (follow ? '' : ' by @' + esc(c.handle)) + '</p>' : '';
     var quote = '<blockquote style="margin:12px 0;padding:10px 14px;border-left:4px solid #1b7f4b;background:#f3f5ef;border-radius:6px">' + esc(c.body) + '</blockquote>';
-    if (c.status === 'approved' || c.status === 'sent') { say(post + quote + '<p><strong>' + (c.status === 'sent' ? 'Already sent.' : 'Approved. It will be posted from your PC within a few minutes.') + '</strong></p>'); return; }
+    if (c.status === 'approved' || c.status === 'sent') { say(post + quote + '<p><strong>' + (c.status === 'sent' ? 'Already sent.' : done) + '</strong></p>'); return; }
     if (c.status === 'expired') { say(post + quote + '<p>This one is too old to send (comments are only sent within three days).</p>'); return; }
-    if (c.status === 'failed') { say(post + quote + '<p>This one could not be posted. Post it by hand if you like.</p>'); return; }
-    say(post + quote + '<p><button id="go" type="button" style="font-size:18px;padding:12px 20px;border:0;border-radius:10px;background:#1b7f4b;color:#fff;cursor:pointer">Send this comment</button></p>' +
-        '<p style="color:#667064;font-size:14px">It is posted from the Discores account on your PC. Close this page to skip it.</p>');
+    if (c.status === 'failed') { say(post + quote + '<p>This one could not be ' + verb + '. Do it by hand if you like.</p>'); return; }
+    say(post + quote + '<p><button id="go" type="button" style="font-size:18px;padding:12px 20px;border:0;border-radius:10px;background:#1b7f4b;color:#fff;cursor:pointer">' + (follow ? 'Follow this account' : 'Send this comment') + '</button></p>' +
+        '<p style="color:#667064;font-size:14px">It is ' + verb + ' from the Discores account on your PC. Close this page to skip it.</p>');
     document.getElementById('go').onclick = function () {
       this.disabled = true;
       call('ig_approve', { p_token: token }).then(function (r) {
-        say(post + quote + '<p><strong>' + (r === 'approved' ? 'Approved. It will be posted from your PC within a few minutes.' : r === 'already' ? 'Already approved.' : r === 'expired' ? 'Too old to send.' : 'Not found.') + '</strong></p>');
+        say(post + quote + '<p><strong>' + (r === 'approved' ? done : r === 'already' ? 'Already approved.' : r === 'expired' ? 'Too old to send.' : 'Not found.') + '</strong></p>');
       }).catch(function () { say(post + quote + '<p>Could not reach the server. Try again in a moment.</p>'); });
     };
   }).catch(function () { say('<p>Could not reach the server. Try again in a moment.</p>'); });

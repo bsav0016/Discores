@@ -9,6 +9,7 @@ import Toybox.Lang;
 // numbers, and every one carries "v" (the protocol version) so either side can refuse a version it does not know.
 //
 //   phone to watch  start   {"v":1,"t":"start","r":<round id>,"c":<course name>,"p":[<par>,...],"x":<1 = track throws, else 0>}
+//   phone to watch  sync    {"v":1,"t":"sync","r":<round id>}   (send this round again: the phone was away or asleep and may have missed some)
 //   watch to phone  hello   {"v":1,"t":"hello","r":<round id or null>}
 //   watch to phone  score   {"v":1,"t":"score","r":<round id>,"h":<hole, from 1>,"s":<strokes>,"at":<seconds since 1970>}
 //   watch to phone  shot    {"v":1,"t":"shot","r":<round id>,"h":<hole, from 1>,"k":"throw"|"holed"|"penalty"|"unknown","la":<degrees>,"lo":<degrees>,"ac":<metres>,"at":<seconds>}
@@ -86,6 +87,23 @@ module Protocol {
     function helloMessage(round as Round?) as Dictionary {
         var id = (round != null && isShared(round)) ? round.id : null;
         return { "v" => VERSION, "t" => "hello", "r" => id };
+    }
+
+    /** The round id a "sync" message from the phone asks about, or null when the message is not a valid sync. */
+    function parseSync(raw as Object?) as String? {
+        if (!(raw instanceof Dictionary)) {
+            return null;
+        }
+        var d = raw as Dictionary;
+        var version = d["v"];
+        var type = d["t"];
+        if (!(version instanceof Number) || (version as Number) != VERSION) {
+            return null;
+        }
+        if (!(type instanceof String) || !(type as String).equals("sync") || !isRoundId(d["r"] as Object?)) {
+            return null;
+        }
+        return d["r"] as String;
     }
 
     /**

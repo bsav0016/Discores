@@ -487,3 +487,22 @@ function aLongBacklogGoesAFewMessagesAtATime(logger as Logger) as Boolean {
     Test.assertEqual(round.unsentShotCount(), 9 - Link.MAX_PER_SAVE);
     return true;
 }
+
+(:test)
+function aSyncMessageNamesTheRound(logger as Logger) as Boolean {
+    var ok = { "v" => 1, "t" => "sync", "r" => EXAMPLE_ID } as Dictionary;
+    Test.assert(Protocol.parseSync(ok) != null);
+    Test.assertEqual(Protocol.parseSync(ok) as String, EXAMPLE_ID);
+    return true;
+}
+
+(:test)
+function aBadSyncMessageIsIgnored(logger as Logger) as Boolean {
+    Test.assert(Protocol.parseSync(null) == null);
+    Test.assert(Protocol.parseSync("sync") == null);
+    Test.assert(Protocol.parseSync({ "v" => 2, "t" => "sync", "r" => EXAMPLE_ID } as Dictionary) == null);      // another version
+    Test.assert(Protocol.parseSync({ "v" => 1, "t" => "start", "r" => EXAMPLE_ID } as Dictionary) == null);     // not a sync
+    Test.assert(Protocol.parseSync({ "v" => 1, "t" => "sync", "r" => "not-a-uuid" } as Dictionary) == null);
+    Test.assert(Protocol.parseSync({ "v" => 1, "t" => "sync" } as Dictionary) == null);
+    return true;
+}

@@ -16,6 +16,10 @@ export const PROTOCOL_VERSION = 1;
 /** Phone to watch: begin scoring this round. The watch scores only the owner's own seat. */
 export type StartMessage = { v: 1; t: 'start'; r: string; c: string; p: number[]; x: 0 | 1 };
 
+/** Phone to watch: send me everything you have for this round again. The watch marks a score as sent once Garmin Connect has it,
+ *  even when Discores was not running to receive it, so only the phone knows it is missing something. */
+export type SyncMessage = { v: 1; t: 'sync'; r: string };
+
 /** Watch to phone: "I am here", sent when the link comes up. `r` is the round the watch is scoring, or null. */
 export type HelloMessage = { v: 1; t: 'hello'; r: string | null };
 /** Watch to phone: the strokes for one hole, with the time (seconds since 1970) the player set them. */
@@ -93,6 +97,11 @@ export function buildStartMessage(round: { id: string; courseName: string; pars:
   if (round.pars.some((p) => !isInt(p) || p < MIN_PAR || p > MAX_PAR)) return null;
   const name = round.courseName.replace(/\s+/g, ' ').trim().slice(0, WATCH_NAME_LENGTH).trim();
   return { v: 1, t: 'start', r: round.id, c: name || 'Round', p: [...round.pars], x: round.trackThrows ? 1 : 0 };
+}
+
+/** The message that asks the watch to send this round again, or null when the id is not one the watch can know. */
+export function buildSyncMessage(roundId: string): SyncMessage | null {
+  return UUID.test(roundId) ? { v: 1, t: 'sync', r: roundId } : null;
 }
 
 /** What the phone has for the round a watch message is about. */

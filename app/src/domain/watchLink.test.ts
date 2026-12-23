@@ -1,5 +1,6 @@
 import {
   buildStartMessage,
+  buildSyncMessage,
   parseWatchMessage,
   planWatchMessages,
   WATCH_NAME_LENGTH,
@@ -266,5 +267,15 @@ describe('planWatchMessages', () => {
 
   it('ignores hello messages', () => {
     expect(planWatchMessages(state(), [{ v: 1, t: 'hello', r: ROUND }], NOW)).toEqual([]);
+  });
+});
+
+describe('buildSyncMessage', () => {
+  it('asks the watch to send a round again', () => {
+    expect(buildSyncMessage(ROUND)).toEqual({ v: 1, t: 'sync', r: ROUND });
+  });
+
+  it('sends nothing for an id the watch cannot know', () => {
+    expect(buildSyncMessage('r1')).toBeNull();
   });
 });

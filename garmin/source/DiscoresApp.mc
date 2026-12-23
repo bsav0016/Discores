@@ -10,6 +10,7 @@ import Toybox.WatchUi;
 // the phone has its unsent scores sent again.
 class DiscoresApp extends Application.AppBase {
     private var helloTimer as Timer.Timer = new Timer.Timer();
+    private var drainTimer as Timer.Timer = new Timer.Timer();
 
     function initialize() {
         AppBase.initialize();
@@ -52,8 +53,40 @@ class DiscoresApp extends Application.AppBase {
         Link.retryPending();
     }
 
-    /** A message from the phone. Only a well-formed "start" is used; anything else is ignored. */
+    /**
+     * The phone asks for this round again. Only the round in hand is sent; the phone's own copy decides what it was missing.
+     * Garmin's send queue is small (Link.MAX_PER_SAVE a time), so a long backlog drains over a few seconds.
+     */
+    private function answerSync(id as String) as Void {
+        var current = RoundStore.load();
+        if (current != null && current.id.equals(id)) {
+            current.resendAll();
+            RoundStore.save(current);
+            drain();
+            drainTimer.stop();
+            drainTimer.start(method(:drain), 3000, true);
+        }
+        Link.retryPending();
+    }
+
+    /** Sends the next few unsent scores and throws; stops the timer when nothing is left. */
+    function drain() as Void {
+        var current = RoundStore.load();
+        if (current == null || (current.unsentHoles().size() == 0 && current.unsentShotCount() == 0)) {
+            drainTimer.stop();
+            return;
+        }
+        Link.flush(current);
+        RoundStore.save(current);
+    }
+
+    /** A message from the phone. Only a well-formed "start" or "sync" is used; anything else is ignored. */
     function onPhoneMessage(message as Communications.PhoneAppMessage) as Void {
+        var syncId = Protocol.parseSync(message.data as Object?);
+        if (syncId != null) {
+            answerSync(syncId as String);
+            return;
+        }
         var incoming = Protocol.parseStart(message.data as Object?, Time.now().value());
         if (incoming == null) {
             return;

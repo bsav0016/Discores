@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { setTrackShots } from '@/db/local';
+import { buildSyncMessage } from '@/domain/watchLink';
 import { applyWatchMessages, startMessageFor } from '@/sync/watchLink';
 import { chooseWatch, getConnection, onConnection, sendToWatch, startWatchLink, watchLinkAvailable, type Connection } from '@/native/garminLink';
 
@@ -53,6 +54,22 @@ export function useGarminWatch(ownerId: string | null, round: WatchRound | null,
       },
     );
   }, [roundId, ownerId, used]);
+
+  // The watch counts a score as sent once Garmin Connect has it, even if Discores was closed or asleep and never saw it, so it never
+  // sends it again by itself. Whenever this round is open here (and each time the app comes back to the front) the phone asks the
+  // watch to send the round again; what it already has changes nothing twice. A watch that is not running the app just does not answer.
+  const known = connection.state !== 'none';
+  const sendable = !!round && startMessageFor(round) !== null;
+  useEffect(() => {
+    if (!roundId || !ownerId || !used || !known || !sendable) return;
+    const ask = () => {
+      const sync = buildSyncMessage(roundId);
+      if (sync) void sendToWatch(sync);
+    };
+    ask();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && ask());
+    return () => sub.remove();
+  }, [roundId, ownerId, used, known, sendable]);
 
   /** Asked every round, and "No" unless the player says yes: the watch then records where each throw starts, from its GPS. */
   const askToTrack = useCallback((): Promise<boolean> => {
